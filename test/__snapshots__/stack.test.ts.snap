@@ -23,7 +23,7 @@ exports[`EC2InstanceRunningScheduleStack matches the default snapshot: default 1
           "S3Bucket": {
             "Fn::Sub": "cdk-hnb659fds-assets-\${AWS::AccountId}-\${AWS::Region}",
           },
-          "S3Key": "a14990c6e549108743e7b381184f29370302db5c1bcb47e234ffd5dfd1b57ae5.zip",
+          "S3Key": "c6bc6cb687592c6b7de0887474cc4eef0e1dbd08bde27d5eb3adf56e33a1c8ed.zip",
         },
         "Description": "Starts and stops tagged EC2 instances on EventBridge Scheduler schedules.",
         "DurableConfig": {
@@ -68,7 +68,7 @@ exports[`EC2InstanceRunningScheduleStack matches the default snapshot: default 1
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B966019b644015578efbc23f31c3622be6e4d5",
+            "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B966014d883a39a444fcbf5334fd6bf86fc09d",
             "Version",
           ],
         },
@@ -76,7 +76,7 @@ exports[`EC2InstanceRunningScheduleStack matches the default snapshot: default 1
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B966019b644015578efbc23f31c3622be6e4d5": {
+    "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B966014d883a39a444fcbf5334fd6bf86fc09d": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
@@ -414,7 +414,7 @@ exports[`EC2InstanceRunningScheduleStack matches the disable snapshot: disable 1
           "S3Bucket": {
             "Fn::Sub": "cdk-hnb659fds-assets-\${AWS::AccountId}-\${AWS::Region}",
           },
-          "S3Key": "a14990c6e549108743e7b381184f29370302db5c1bcb47e234ffd5dfd1b57ae5.zip",
+          "S3Key": "c6bc6cb687592c6b7de0887474cc4eef0e1dbd08bde27d5eb3adf56e33a1c8ed.zip",
         },
         "Description": "Starts and stops tagged EC2 instances on EventBridge Scheduler schedules.",
         "DurableConfig": {
@@ -459,7 +459,7 @@ exports[`EC2InstanceRunningScheduleStack matches the disable snapshot: disable 1
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B966019b644015578efbc23f31c3622be6e4d5",
+            "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B966014d883a39a444fcbf5334fd6bf86fc09d",
             "Version",
           ],
         },
@@ -467,7 +467,7 @@ exports[`EC2InstanceRunningScheduleStack matches the disable snapshot: disable 1
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B966019b644015578efbc23f31c3622be6e4d5": {
+    "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B966014d883a39a444fcbf5334fd6bf86fc09d": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
@@ -805,7 +805,7 @@ exports[`EC2InstanceRunningScheduleStack matches the specific snapshot: specific
           "S3Bucket": {
             "Fn::Sub": "cdk-hnb659fds-assets-\${AWS::AccountId}-\${AWS::Region}",
           },
-          "S3Key": "a14990c6e549108743e7b381184f29370302db5c1bcb47e234ffd5dfd1b57ae5.zip",
+          "S3Key": "c6bc6cb687592c6b7de0887474cc4eef0e1dbd08bde27d5eb3adf56e33a1c8ed.zip",
         },
         "Description": "Starts and stops tagged EC2 instances on EventBridge Scheduler schedules.",
         "DurableConfig": {
@@ -850,7 +850,7 @@ exports[`EC2InstanceRunningScheduleStack matches the specific snapshot: specific
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B966019b644015578efbc23f31c3622be6e4d5",
+            "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B966014d883a39a444fcbf5334fd6bf86fc09d",
             "Version",
           ],
         },
@@ -858,7 +858,7 @@ exports[`EC2InstanceRunningScheduleStack matches the specific snapshot: specific
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B966019b644015578efbc23f31c3622be6e4d5": {
+    "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B966014d883a39a444fcbf5334fd6bf86fc09d": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
