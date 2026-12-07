@@ -1474,7 +1474,7 @@ const eC2InstanceRunningSchedulerProps: EC2InstanceRunningSchedulerProps = { ...
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.enableScheduling">enableScheduling</a></code> | <code>boolean</code> | Whether EventBridge Scheduler rules are enabled. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.failureDetection">failureDetection</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetectionProps">RunningSchedulerFailureDetectionProps</a></code> | Optional CloudWatch alarms and log-based metrics for failure detection. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.logGroup">logGroup</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerLogGroupProps">RunningSchedulerLogGroupProps</a></code> | CloudWatch Logs retention and removal policy for the function log group. |
-| <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.notification">notification</a></code> | <code><a href="#ec2-instance-running-scheduler.SlackNotification">SlackNotification</a> \| <a href="#ec2-instance-running-scheduler.SnsNotification">SnsNotification</a> \| <a href="#ec2-instance-running-scheduler.EventBridgeNotification">EventBridgeNotification</a></code> | Where to report a completed run. |
+| <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.notification">notification</a></code> | <code><a href="#ec2-instance-running-scheduler.EventBridgeNotification">EventBridgeNotification</a> \| <a href="#ec2-instance-running-scheduler.SlackNotification">SlackNotification</a> \| <a href="#ec2-instance-running-scheduler.SnsNotification">SnsNotification</a></code> | Where to report a completed run. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.resourceWait">resourceWait</a></code> | <code><a href="#ec2-instance-running-scheduler.ResourceWaitLimits">ResourceWaitLimits</a></code> | Per-instance wait limits for the running scheduler Lambda. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.runtime">runtime</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerRuntimeProps">RunningSchedulerRuntimeProps</a></code> | Lambda memory, invoke timeout, and per-invocation instance concurrency. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.startSchedule">startSchedule</a></code> | <code><a href="#ec2-instance-running-scheduler.Schedule">Schedule</a></code> | Cron schedule for starting instances. |
@@ -1552,10 +1552,10 @@ CloudWatch Logs retention and removal policy for the function log group.
 ##### `notification`<sup>Optional</sup> <a name="notification" id="ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.notification"></a>
 
 ```typescript
-public readonly notification: SlackNotification | SnsNotification | EventBridgeNotification;
+public readonly notification: EventBridgeNotification | SlackNotification | SnsNotification;
 ```
 
-- *Type:* <a href="#ec2-instance-running-scheduler.SlackNotification">SlackNotification</a> | <a href="#ec2-instance-running-scheduler.SnsNotification">SnsNotification</a> | <a href="#ec2-instance-running-scheduler.EventBridgeNotification">EventBridgeNotification</a>
+- *Type:* <a href="#ec2-instance-running-scheduler.EventBridgeNotification">EventBridgeNotification</a> | <a href="#ec2-instance-running-scheduler.SlackNotification">SlackNotification</a> | <a href="#ec2-instance-running-scheduler.SnsNotification">SnsNotification</a>
 - *Default:* logs only (no Slack, SNS, or EventBridge permissions)
 
 Where to report a completed run.
@@ -1635,7 +1635,7 @@ const eC2InstanceRunningScheduleStackProps: EC2InstanceRunningScheduleStackProps
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.enableScheduling">enableScheduling</a></code> | <code>boolean</code> | Whether EventBridge Scheduler rules are enabled. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.failureDetection">failureDetection</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetectionProps">RunningSchedulerFailureDetectionProps</a></code> | Optional CloudWatch alarms and log-based metrics for failure detection. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.logGroup">logGroup</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerLogGroupProps">RunningSchedulerLogGroupProps</a></code> | CloudWatch Logs retention and removal policy for the function log group. |
-| <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.notification">notification</a></code> | <code><a href="#ec2-instance-running-scheduler.SlackNotification">SlackNotification</a> \| <a href="#ec2-instance-running-scheduler.SnsNotification">SnsNotification</a> \| <a href="#ec2-instance-running-scheduler.EventBridgeNotification">EventBridgeNotification</a></code> | Where to report a completed run. |
+| <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.notification">notification</a></code> | <code><a href="#ec2-instance-running-scheduler.EventBridgeNotification">EventBridgeNotification</a> \| <a href="#ec2-instance-running-scheduler.SlackNotification">SlackNotification</a> \| <a href="#ec2-instance-running-scheduler.SnsNotification">SnsNotification</a></code> | Where to report a completed run. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.resourceWait">resourceWait</a></code> | <code><a href="#ec2-instance-running-scheduler.ResourceWaitLimits">ResourceWaitLimits</a></code> | Per-instance wait limits for the running scheduler Lambda. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.runtime">runtime</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerRuntimeProps">RunningSchedulerRuntimeProps</a></code> | Lambda memory, invoke timeout, and per-invocation instance concurrency. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.startSchedule">startSchedule</a></code> | <code><a href="#ec2-instance-running-scheduler.Schedule">Schedule</a></code> | Cron schedule for starting instances. |
@@ -1725,10 +1725,10 @@ CloudWatch Logs retention and removal policy for the function log group.
 ##### `notification`<sup>Optional</sup> <a name="notification" id="ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.notification"></a>
 
 ```typescript
-public readonly notification: SlackNotification | SnsNotification | EventBridgeNotification;
+public readonly notification: EventBridgeNotification | SlackNotification | SnsNotification;
 ```
 
-- *Type:* <a href="#ec2-instance-running-scheduler.SlackNotification">SlackNotification</a> | <a href="#ec2-instance-running-scheduler.SnsNotification">SnsNotification</a> | <a href="#ec2-instance-running-scheduler.EventBridgeNotification">EventBridgeNotification</a>
+- *Type:* <a href="#ec2-instance-running-scheduler.EventBridgeNotification">EventBridgeNotification</a> | <a href="#ec2-instance-running-scheduler.SlackNotification">SlackNotification</a> | <a href="#ec2-instance-running-scheduler.SnsNotification">SnsNotification</a>
 - *Default:* logs only (no Slack, SNS, or EventBridge permissions)
 
 Where to report a completed run.
