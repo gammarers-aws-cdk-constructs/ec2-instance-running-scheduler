@@ -66,7 +66,7 @@ interface CreateRunningSchedulerFailureDetectionProps {
 }
 
 /**
- * Opt-in failure detection for {@link EC2InstanceRunningScheduler}.
+ * Opt-in failure detection for {@link ec2-instance-running-scheduler.EC2InstanceRunningScheduler}.
  *
  * Pass as `EC2InstanceRunningSchedulerProps.failureDetection`. Which log failures are
  * monitored is defined in this module and applied by {@link RunningSchedulerFailureDetection}.

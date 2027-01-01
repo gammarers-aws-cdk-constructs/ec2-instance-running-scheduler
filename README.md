@@ -35,7 +35,7 @@ AWS CDK construct library that starts and stops tagged EC2 instances on a cron s
    - **EventBridge** – one `PutEvents` call to the bus you pass. This construct does not create the bus or a rule.
 7. A Slack, SNS, or EventBridge send failure is logged as `running-scheduler: notification post failed` and the run still completes. A Slack secret that is not JSON with `token` and `channel` throws.
 8. When `failureDetection.enabled` is `true`, CloudWatch alarms cover Lambda `Errors`, Lambda `Throttles`, and the scheduler log filters above. Pass `failureDetection.alarmTopic` to attach SNS actions to an existing topic. That topic is separate from `notification`.
-9. When `saturationDetection.enabled` is `true`, CloudWatch Duration alarms watch p95 and p99 of each invocation interval that is not suspended on a durable wait. The thresholds come from the function `timeout` and the configured ratios. Durable `executionTimeout` is not measured. Pass `saturationDetection.alarmTopic` to attach SNS actions to an existing topic.
+9. When `saturationDetection.enabled` is `true`, CloudWatch Duration alarms watch p95 and p99 of each invocation interval that is not suspended on a durable wait. The p95 threshold is the function `timeout` multiplied by 0.8, and the p99 threshold is the function `timeout` multiplied by 0.9. Each threshold is rounded to the nearest millisecond. Durable `executionTimeout` is not measured. Pass `saturationDetection.alarmTopic` to attach SNS actions to an existing topic.
 
 **Tag an instance (AWS CLI)**
 
@@ -190,7 +190,7 @@ new EC2InstanceRunningScheduler(stack, 'EC2InstanceRunningScheduler', {
 
 ### Saturation detection
 
-Saturation detection is off by default. Pass `saturationDetection: { enabled: true }` to create CloudWatch Duration alarms for p95 and p99. The thresholds are the function `timeout` multiplied by the p95 and p99 ratios, rounded to the nearest millisecond. Duration alarms watch each invocation interval that is not suspended on a durable wait. They do not measure durable `executionTimeout`. The construct does not create an SNS topic. Pass an existing topic as `alarmTopic` to attach SNS actions. Omit `alarmTopic` and the alarms have no actions. That topic is separate from `notification`.
+Saturation detection is off by default. Pass `saturationDetection: { enabled: true }` to create CloudWatch Duration alarms for p95 and p99. The p95 threshold is the function `timeout` multiplied by 0.8, and the p99 threshold is the function `timeout` multiplied by 0.9. Each threshold is rounded to the nearest millisecond. Duration alarms watch each invocation interval that is not suspended on a durable wait. They do not measure durable `executionTimeout`. The construct does not create an SNS topic. Pass an existing topic as `alarmTopic` to attach SNS actions. Omit `alarmTopic` and the alarms have no actions. That topic is separate from `notification`.
 
 ```typescript
 import { Topic } from 'aws-cdk-lib/aws-sns';
@@ -237,7 +237,7 @@ Accepts every `EC2InstanceRunningScheduler` prop (`targetResource`, `notificatio
 
 ### ConstructResourceTagCriteria
 
-Type from `resource-criteria-validator`. Synthesis rejects a blank `tagKey` or tag value, a `tagKey` that starts with `aws:`, and characters AWS does not allow in tags.
+Type from `resource-criteria-validator`. Synthesis rejects a blank `tagKey` or tag value, a `tagKey` that starts with `aws:`, characters AWS does not allow in tags, and an empty `tagValues` list.
 
 - `tagKey` – Tag key used to select instances (e.g. `Schedule`). Required on each target instance before schedules run.
 - `tagValues` – Tag values that must match (e.g. `['YES']`). At least one non-blank value is required.
@@ -311,7 +311,7 @@ Alarms are created only when `enabled` is `true`. The construct does **not** cre
 - `enabled` – When `true`, creates p95 and p99 Duration alarms (default: disabled when omitted).
 - `alarmTopic` – Optional `sns.ITopic` for alarm actions. When omitted, alarms are created without SNS actions.
 
-Duration alarms use the function `timeout` and the p95 / p99 ratios. They watch each invocation interval that is not suspended on a durable wait. Durable `executionTimeout` is not measured. Access created alarms via `EC2InstanceRunningScheduler.saturationDetection` when enabled.
+Duration alarms use the function `timeout` multiplied by 0.8 for p95 and 0.9 for p99. They watch each invocation interval that is not suspended on a durable wait. Durable `executionTimeout` is not measured. Access created alarms via `EC2InstanceRunningScheduler.saturationDetection` when enabled.
 
 ## API
 

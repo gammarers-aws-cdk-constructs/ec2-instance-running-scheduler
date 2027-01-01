@@ -38,7 +38,9 @@ interface CreateRunningSchedulerSaturationDetectionProps {
  * Creates saturation detection alarms when enabled in props.
  *
  * Duration alarms watch each invocation interval that is not suspended on a durable wait.
- * They do not measure durable `executionTimeout`.
+ * They do not measure durable `executionTimeout`. The p95 threshold is the function
+ * timeout multiplied by {@link DURATION_P95_TIMEOUT_RATIO} (0.8). The p99 threshold
+ * is the function timeout multiplied by {@link DURATION_P99_TIMEOUT_RATIO} (0.9).
  *
  * @param scope - Parent construct.
  * @param id - Construct id.

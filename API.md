@@ -2258,7 +2258,7 @@ How long to retain durable execution history.
 
 ### RunningSchedulerFailureDetectionProps <a name="RunningSchedulerFailureDetectionProps" id="ec2-instance-running-scheduler.RunningSchedulerFailureDetectionProps"></a>
 
-Opt-in failure detection for {@link EC2InstanceRunningScheduler }.
+Opt-in failure detection for {@link ec2-instance-running-scheduler.EC2InstanceRunningScheduler }.
 
 Pass as `EC2InstanceRunningSchedulerProps.failureDetection`. Which log failures are
 monitored is defined in this module and applied by {@link RunningSchedulerFailureDetection}.
@@ -2424,7 +2424,7 @@ How long to retain application logs.
 Lambda invoke settings and bounded parallelism for the running scheduler function.
 
 Increase {@link memorySize} and {@link maxConcurrency} when a single invocation targets
-many instances or regions.
+many instances.
 
 #### Initializer <a name="Initializer" id="ec2-instance-running-scheduler.RunningSchedulerRuntimeProps.Initializer"></a>
 

@@ -172,7 +172,15 @@ const isSlackSecret = (value: unknown): value is SlackSecret => {
  * @param secretName - Secrets Manager name from the Lambda environment.
  * @returns Token and channel for `chat.postMessage`.
  * @throws {Error} When the secret JSON is missing non-empty `token` or `channel`.
- * @throws {import('aws-lambda-secret-fetcher').SecretFetcherResponseError} When the secret text is not JSON.
+ * @throws {import('aws-lambda-secret-fetcher').SecretFetcherResponseError} When the payload is `SecretBinary`,
+ *   the secret text is not JSON, or the response format is invalid.
+ * @throws {import('aws-lambda-secret-fetcher').SecretFetcherSessionTokenError} When the Lambda session token is missing or invalid.
+ * @throws {import('aws-lambda-secret-fetcher').SecretFetcherPortError} When the extension HTTP port is invalid.
+ * @throws {import('strict-env-resolver').StrictEnvValidationError} When a fetcher environment variable is invalid.
+ * @throws {import('fetch-retrier').FetchRetrierHttpError} When the extension returns a non-retriable HTTP error.
+ * @throws {import('fetch-retrier').FetchRetrierNetworkError} When extension requests fail at the network level.
+ * @throws {import('fetch-retrier').FetchRetrierAbortError} When extension requests time out after all retries.
+ * @throws {import('fetch-retrier').FetchRetrierInvalidOptionsError} When secret-fetch retry options are invalid.
  */
 const readSlackSecret = async (secretName: string): Promise<SlackSecret> => {
   const value: unknown = await secretFetcher.getSecretValue(secretName, SLACK_SECRET_FETCH_OPTIONS);
@@ -423,6 +431,7 @@ const logNotificationFailure = (
  * @param mode - Start or stop.
  * @returns Slack thread timestamp, or `undefined` when the post failed.
  * @throws {Error} When the secret JSON is missing `token` or `channel`.
+ * @throws {import('aws-lambda-secret-fetcher').SecretFetcherResponseError} When the secret text is not JSON.
  */
 const postSlackParent = async (
   ctx: DurableContext,
@@ -462,6 +471,7 @@ const postSlackParent = async (
  * @param threadTs - Parent thread timestamp. Omitted when the parent post failed.
  * @param instance - Finished instance.
  * @throws {Error} When the secret JSON is missing `token` or `channel`.
+ * @throws {import('aws-lambda-secret-fetcher').SecretFetcherResponseError} When the secret text is not JSON.
  */
 const postSlackThread = async (
   ctx: DurableContext,
@@ -765,8 +775,13 @@ const logExecutionFailure = (error: unknown): void => {
  * @returns
  * - `{ status: 'TargetResourcesNotFound' }` when every tag page has zero instance ARNs. Nothing is sent.
  * - `{ status: 'Completed', processed, results }` when instances were handled. `results` includes succeeded, skipped, and failed instances.
- * @throws {Error} If `Params` is invalid, or the Slack secret is incomplete or not JSON with `token` and `channel`.
- * @throws {import('strict-env-resolver').StrictEnvValidationError} When required env vars are missing or not positive integers.
+ * @throws {Error} If `Params` is invalid, or the Slack secret JSON is missing non-empty `token` or `channel`.
+ * @throws {import('aws-lambda-secret-fetcher').SecretFetcherResponseError} When the Slack secret payload is `SecretBinary`,
+ *   the secret text is not JSON, or the response format is invalid.
+ * @throws {import('aws-lambda-secret-fetcher').SecretFetcherSessionTokenError} When the Lambda session token is missing or invalid.
+ * @throws {import('aws-lambda-secret-fetcher').SecretFetcherPortError} When the extension HTTP port is invalid.
+ * @throws {import('strict-env-resolver').StrictEnvValidationError} When required env vars are missing or not positive integers,
+ *   or a fetcher environment variable is invalid.
  * @throws {import('fetch-retrier').FetchRetrierHttpError} When the extension returns a non-retriable HTTP error.
  * @throws {import('fetch-retrier').FetchRetrierNetworkError} When extension requests fail at the network level.
  * @throws {import('fetch-retrier').FetchRetrierAbortError} When extension requests time out after all retries.

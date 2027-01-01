@@ -144,7 +144,7 @@ export interface ResourceWaitLimits {
  * Lambda invoke settings and bounded parallelism for the running scheduler function.
  *
  * Increase {@link memorySize} and {@link maxConcurrency} when a single invocation targets
- * many instances or regions.
+ * many instances.
  */
 export interface RunningSchedulerRuntimeProps {
   /**
@@ -271,9 +271,13 @@ export interface EC2InstanceRunningSchedulerProps {
   readonly saturationDetection?: RunningSchedulerSaturationDetectionProps;
 }
 
+/** Default Lambda memory in MB. */
 const DEFAULT_LAMBDA_MEMORY_SIZE = 512;
+/** Default Lambda invoke timeout. */
 const DEFAULT_LAMBDA_TIMEOUT = Duration.minutes(15);
+/** Default durable execution timeout. */
 const DEFAULT_DURABLE_EXECUTION_TIMEOUT = Duration.hours(2);
+/** Default durable execution history retention. */
 const DEFAULT_DURABLE_RETENTION_PERIOD = Duration.days(1);
 /**
  * Extra Scheduler deliveries after the first attempt.
