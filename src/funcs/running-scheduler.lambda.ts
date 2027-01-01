@@ -19,7 +19,7 @@ import { ResourceGroupsTaggingAPIClient } from '@aws-sdk/client-resource-groups-
 import { PublishCommand, SNSClient } from '@aws-sdk/client-sns';
 import { WebClient } from '@slack/web-api';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
-import { secretFetcher, type GetSecretValueOptions } from 'aws-lambda-secret-fetcher';
+import { secretFetcher, type GetSecretValueJsonOptions } from 'aws-lambda-secret-fetcher';
 import {
   buildNotificationEventDetail,
   formatNotificationText,
@@ -97,10 +97,11 @@ export const awsSdkClientConfig = (): {
  * Retries cover transient extension HTTP errors (5xx, 429) and the extension
  * "not ready to serve traffic" response during cold starts.
  */
-const SLACK_SECRET_FETCH_OPTIONS: GetSecretValueOptions = Object.freeze({
+const SLACK_SECRET_FETCH_OPTIONS: GetSecretValueJsonOptions = Object.freeze({
   timeoutMs: 3000,
   retries: 5,
   baseBackoffMs: 300,
+  format: 'json',
 });
 
 /**
@@ -140,9 +141,9 @@ interface SlackSecret {
 /**
  * Whether a secret payload is a JSON object with non-empty Slack `token` and `channel`.
  *
- * `aws-lambda-secret-fetcher` ^0.9 parses JSON string secrets with quiet-json-parser
- * (invalid or empty JSON falls back to the original string) and returns binary secrets as
- * `Uint8Array`, which this guard rejects.
+ * `getSecretValue` is called with `format: 'json'`, so a JSON `SecretString` arrives as a
+ * parsed value. Text that is not JSON throws before this guard. A binary secret is rejected
+ * by the fetcher unless `format` is `binary`.
  *
  * @param value - Value returned by {@link secretFetcher.getSecretValue}.
  * @returns `true` when `value` is a {@link SlackSecret}.
@@ -171,6 +172,7 @@ const isSlackSecret = (value: unknown): value is SlackSecret => {
  * @param secretName - Secrets Manager name from the Lambda environment.
  * @returns Token and channel for `chat.postMessage`.
  * @throws {Error} When the secret JSON is missing non-empty `token` or `channel`.
+ * @throws {import('aws-lambda-secret-fetcher').SecretFetcherResponseError} When the secret text is not JSON.
  */
 const readSlackSecret = async (secretName: string): Promise<SlackSecret> => {
   const value: unknown = await secretFetcher.getSecretValue(secretName, SLACK_SECRET_FETCH_OPTIONS);
