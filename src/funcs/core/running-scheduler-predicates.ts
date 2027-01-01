@@ -24,11 +24,11 @@ export interface ResourceWaitLimits {
 }
 
 /** Default wait limits (90 loops × 20s wait ≈ 30 minutes of waits; 30 minutes elapsed). */
-export const DEFAULT_RESOURCE_WAIT_LIMITS: ResourceWaitLimits = {
+export const DEFAULT_RESOURCE_WAIT_LIMITS: ResourceWaitLimits = Object.freeze({
   maxLoopCount: DEFAULT_MAX_LOOP_COUNT,
   maxElapsedSeconds: DEFAULT_MAX_ELAPSED_SECONDS,
   statusChangeWaitSeconds: DEFAULT_STATUS_CHANGE_WAIT_SECONDS,
-};
+});
 
 /**
  * Why per-instance waiting stopped with an error.

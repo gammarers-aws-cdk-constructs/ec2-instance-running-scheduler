@@ -436,6 +436,22 @@ describe('EC2InstanceRunningScheduler failureDetection', () => {
     template.resourceCountIs('AWS::SNS::Topic', 0);
   });
 
+  it('does not create alarms when enabled is false', () => {
+    const app = new App();
+    const stack = new Stack(app, 'TestStack');
+    new EC2InstanceRunningScheduler(stack, 'Scheduler', {
+      ...baseProps,
+      failureDetection: {
+        enabled: false,
+      },
+    });
+    const template = Template.fromStack(stack);
+
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 0);
+    template.resourceCountIs('AWS::Logs::MetricFilter', 0);
+    template.resourceCountIs('AWS::SNS::Topic', 0);
+  });
+
   it('creates failure detection alarms and log metric filters when enabled', () => {
     const app = new App();
     const stack = new Stack(app, 'TestStack');

@@ -81,10 +81,10 @@ export interface InstanceStatusDisplay {
   readonly name: string;
 }
 
-const STATE_DISPLAY = [
-  { name: 'RUNNING', emoji: '😆', state: 'running' },
-  { name: 'STOPPED', emoji: '😴', state: 'stopped' },
-] as const;
+const STATE_DISPLAY = Object.freeze([
+  Object.freeze({ name: 'RUNNING', emoji: '😆', state: 'running' }),
+  Object.freeze({ name: 'STOPPED', emoji: '😴', state: 'stopped' }),
+] as const);
 
 const UNKNOWN_STATUS_DISPLAY: InstanceStatusDisplay = { emoji: '❔', name: 'Unknown' };
 

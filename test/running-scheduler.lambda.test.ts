@@ -11,10 +11,11 @@ import { EventBridgeClient, PutEventsCommand } from '@aws-sdk/client-eventbridge
 import { GetResourcesCommand, ResourceGroupsTaggingAPIClient } from '@aws-sdk/client-resource-groups-tagging-api';
 import { PublishCommand, SNSClient } from '@aws-sdk/client-sns';
 import { WebClient } from '@slack/web-api';
+import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { secretFetcher } from 'aws-lambda-secret-fetcher';
 import { mockClient } from 'aws-sdk-client-mock';
 import 'aws-sdk-client-mock-jest';
-import { handler } from '../src/funcs/running-scheduler.lambda';
+import { awsSdkClientConfig, handler } from '../src/funcs/running-scheduler.lambda';
 import {
   NOTIFICATION_CHANNEL_ENV,
   NOTIFICATION_CHANNEL_EVENT_BRIDGE,
@@ -725,5 +726,24 @@ describe('running scheduler notifications', () => {
     const execution = await runner.run({ payload: startEvent() });
 
     expect(execution.getStatus()).toBe(ExecutionStatus.SUCCEEDED);
+  });
+});
+
+describe('awsSdkClientConfig', () => {
+  it('sets NodeHttpHandler connection and request timeouts', async () => {
+    const { requestHandler } = awsSdkClientConfig();
+    const resolved = typeof requestHandler === 'function'
+      ? await (requestHandler as () => Promise<unknown>)()
+      : requestHandler;
+
+    expect(resolved).toBeInstanceOf(NodeHttpHandler);
+    const provider = (resolved as unknown as {
+      configProvider: Promise<{ connectionTimeout?: number; requestTimeout?: number }>;
+    }).configProvider;
+
+    await expect(provider).resolves.toEqual(expect.objectContaining({
+      connectionTimeout: 5_000,
+      requestTimeout: 30_000,
+    }));
   });
 });

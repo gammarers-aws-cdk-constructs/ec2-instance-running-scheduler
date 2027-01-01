@@ -68,7 +68,7 @@ exports[`EC2InstanceRunningScheduleStack matches the default snapshot: default 1
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B96601f30051c46cd93f66b00c482400fdbb50",
+            "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B9660182b445ebf78607bbee7cbb920f2b77b6",
             "Version",
           ],
         },
@@ -76,7 +76,7 @@ exports[`EC2InstanceRunningScheduleStack matches the default snapshot: default 1
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B96601f30051c46cd93f66b00c482400fdbb50": {
+    "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B9660182b445ebf78607bbee7cbb920f2b77b6": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
@@ -459,7 +459,7 @@ exports[`EC2InstanceRunningScheduleStack matches the disable snapshot: disable 1
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B96601f30051c46cd93f66b00c482400fdbb50",
+            "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B9660182b445ebf78607bbee7cbb920f2b77b6",
             "Version",
           ],
         },
@@ -467,7 +467,7 @@ exports[`EC2InstanceRunningScheduleStack matches the disable snapshot: disable 1
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B96601f30051c46cd93f66b00c482400fdbb50": {
+    "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B9660182b445ebf78607bbee7cbb920f2b77b6": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
@@ -850,7 +850,7 @@ exports[`EC2InstanceRunningScheduleStack matches the specific snapshot: specific
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B96601f30051c46cd93f66b00c482400fdbb50",
+            "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B9660182b445ebf78607bbee7cbb920f2b77b6",
             "Version",
           ],
         },
@@ -858,7 +858,7 @@ exports[`EC2InstanceRunningScheduleStack matches the specific snapshot: specific
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B96601f30051c46cd93f66b00c482400fdbb50": {
+    "EC2InstanceRunningSchedulerRunningSchedulerFunctionCurrentVersion11B9660182b445ebf78607bbee7cbb920f2b77b6": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },

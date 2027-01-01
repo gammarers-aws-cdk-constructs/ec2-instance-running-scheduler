@@ -56,20 +56,18 @@ import {
   type ResolvedNotification,
 } from './running-scheduler-wait-env';
 import {
+  INSTANCE_ACTION_FAILED_LOG,
   NOTIFICATION_CHANNEL_EVENT_BRIDGE,
   NOTIFICATION_CHANNEL_LOGS,
   NOTIFICATION_CHANNEL_SLACK,
   NOTIFICATION_CHANNEL_SNS,
   NOTIFICATION_EVENT_DETAIL_TYPE,
   NOTIFICATION_EVENT_SOURCE,
-  INSTANCE_ACTION_FAILED_LOG,
   NOTIFICATION_POST_FAILED_LOG,
   RESOURCE_WAIT_FAILED_LOG,
   RUNNING_SCHEDULER_EXECUTION_FAILED_LOG,
 } from '../settings/consts';
 
-/** Total SDK attempts per send, including the first call. Transient errors stay inside the SDK. */
-const AWS_SDK_MAX_ATTEMPTS = 3;
 /** One Slack Web API request. The client default has no timeout. */
 const SLACK_REQUEST_TIMEOUT_MS = 30_000;
 /** Slack Web API retries after the first attempt. The client default retries for about 30 minutes. */
@@ -82,13 +80,11 @@ const AWS_SDK_REQUEST_TIMEOUT_MS = 30_000;
 /**
  * SDK client options. Region comes from the Lambda environment.
  *
- * @returns Attempts and HTTP timeouts for one client instance.
+ * @returns HTTP timeouts for one client instance.
  */
-const awsSdkClientConfig = (): {
-  maxAttempts: number;
+export const awsSdkClientConfig = (): {
   requestHandler: NodeHttpHandler;
 } => ({
-  maxAttempts: AWS_SDK_MAX_ATTEMPTS,
   requestHandler: new NodeHttpHandler({
     connectionTimeout: AWS_SDK_CONNECTION_TIMEOUT_MS,
     requestTimeout: AWS_SDK_REQUEST_TIMEOUT_MS,
@@ -101,11 +97,11 @@ const awsSdkClientConfig = (): {
  * Retries cover transient extension HTTP errors (5xx, 429) and the extension
  * "not ready to serve traffic" response during cold starts.
  */
-const SLACK_SECRET_FETCH_OPTIONS: GetSecretValueOptions = {
+const SLACK_SECRET_FETCH_OPTIONS: GetSecretValueOptions = Object.freeze({
   timeoutMs: 3000,
   retries: 5,
   baseBackoffMs: 300,
-};
+});
 
 /**
  * Event payload from EventBridge Scheduler invoking this Lambda.
@@ -196,17 +192,14 @@ const slackWebClient = (token: string): WebClient => new WebClient(token, {
 });
 
 /**
- * Text of an unknown thrown value, without assuming it is an {@link Error}.
+ * Message of a value thrown inside a durable step.
+ *
+ * The durable runtime wraps a non-Error throw in an Error before the catch runs.
  *
  * @param error - Value caught from a notification send.
  * @returns A message safe to log. Does not include secrets.
  */
-const errorText = (error: unknown): string => {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return String(error);
-};
+const errorText = (error: unknown): string => (error as Error).message;
 
 /**
  * Processes one EC2 instance: describes state, issues start/stop when needed, then waits until
