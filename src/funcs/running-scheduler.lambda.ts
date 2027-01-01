@@ -23,8 +23,10 @@ import { secretFetcher, type GetSecretValueOptions } from 'aws-lambda-secret-fet
 import {
   buildNotificationEventDetail,
   formatNotificationText,
+  INSTANCE_OUTCOME,
   instanceStatusDisplay,
   notificationSubject,
+  type FailedNotificationInstance,
   type NotificationInstance,
 } from './core/notification-message';
 import {
@@ -32,7 +34,11 @@ import {
   formatMapFailure,
   hasMapItemFailure,
   instanceIdFromTargetArn,
+  MAP_COMPLETION_CONTINUE,
+  mapCompletionConfig,
+  mergeMapInstanceResults,
   notStartedMapCount,
+  targetInstanceLocation,
 } from './core/running-scheduler-map-failure';
 import {
   formatResourceWaitFailure,
@@ -55,6 +61,7 @@ import {
   NOTIFICATION_CHANNEL_SNS,
   NOTIFICATION_EVENT_DETAIL_TYPE,
   NOTIFICATION_EVENT_SOURCE,
+  INSTANCE_ACTION_FAILED_LOG,
   NOTIFICATION_POST_FAILED_LOG,
   RUNNING_SCHEDULER_EXECUTION_FAILED_LOG,
 } from '../settings/consts';
@@ -115,6 +122,15 @@ export interface SchedulerEvent {
   };
 }
 
+/** Thrown when the Slack secret JSON is missing a non-empty token or channel. */
+const SLACK_SECRET_INVALID_MESSAGE = 'Slack secret must contain token and channel.';
+
+/** One processed instance, including the ARN kept on the handler result. */
+type ProcessedInstance = NotificationInstance & {
+  /** EC2 instance ARN. */
+  readonly resource: string;
+};
+
 /** Slack credentials and default channel loaded from Secrets Manager (`SLACK_SECRET_NAME`). */
 interface SlackSecret {
   /** Slack bot token for the Slack `WebClient`. */
@@ -161,7 +177,7 @@ const isSlackSecret = (value: unknown): value is SlackSecret => {
 const readSlackSecret = async (secretName: string): Promise<SlackSecret> => {
   const value: unknown = await secretFetcher.getSecretValue(secretName, SLACK_SECRET_FETCH_OPTIONS);
   if (!isSlackSecret(value)) {
-    throw new Error('Slack secret must contain token and channel.');
+    throw new Error(SLACK_SECRET_INVALID_MESSAGE);
   }
   return value;
 };
@@ -202,9 +218,10 @@ const errorText = (error: unknown): string => {
  * @param params - Scheduler params (`TagKey`, `TagValues`, `Mode`).
  * @param resourceIndex - Index used in durable step names for this resource.
  * @param waitLimits - Per-instance caps from {@link parseResourceWaitLimitsFromEnv} (set by the CDK construct).
- * @returns Final resource ARN, EC2 state name, parsed account, region, and instance id.
+ * @returns Final resource ARN, EC2 state name, parsed account, region, instance id, and succeeded or skipped outcome.
  * @throws {Error} When wait limits are exceeded (`MaxLoopCountExceeded`, `MaxElapsedTimeExceeded`),
- *   the instance is in an unexpected state (`UnexpectedInstanceState`), or the loop exits without a stable goal state.
+ *   the instance is in an unexpected state (`UnexpectedInstanceState`), a Describe/Start/Stop call fails,
+ *   or the loop exits without a stable goal state.
  */
 const processOneResource = async (
   ctx: DurableContext,
@@ -212,11 +229,11 @@ const processOneResource = async (
   params: SchedulerEvent['Params'],
   resourceIndex: number,
   waitLimits: ResourceWaitLimits,
-): Promise<{ resource: string; status: string; account: string; region: string; identifier: string }> => {
-  const identifier = instanceIdFromTargetArn(targetResource);
-  const arnParts = targetResource.split(':');
-  const account = arnParts[4] ?? '';
-  const region = arnParts[3] ?? '';
+): Promise<ProcessedInstance> => {
+  const location = targetInstanceLocation(targetResource);
+  const identifier = location.identifier;
+  const account = location.account;
+  const region = location.region;
   const stepPrefix = `resource-${resourceIndex}-${identifier}`;
 
   ctx.logger.info('processOneResource: start', {
@@ -254,6 +271,7 @@ const processOneResource = async (
         maxLoopCount: waitLimits.maxLoopCount,
         maxElapsedSeconds: waitLimits.maxElapsedSeconds,
       });
+      ctx.logger.error(message);
       throw new Error(message);
     }
 
@@ -329,6 +347,7 @@ const processOneResource = async (
         currentState,
         loopCount,
       });
+      ctx.logger.error(message);
       throw new Error(message);
     }
   } while (!isDesiredStableState(params.Mode, currentState));
@@ -340,20 +359,39 @@ const processOneResource = async (
     loopCount,
   });
 
+  const outcome = loopCount === 0 ? INSTANCE_OUTCOME.SKIPPED : INSTANCE_OUTCOME.SUCCEEDED;
   return {
     identifier,
     account,
     region,
     resource: targetResource,
     status: currentState,
+    outcome,
   };
 };
 
-/** One processed instance, including the ARN kept on the handler result. */
-interface ProcessedInstance extends NotificationInstance {
-  /** EC2 instance ARN. */
-  readonly resource: string;
-}
+/**
+ * Builds the summary record for an instance whose map item failed.
+ *
+ * @param targetResource - EC2 instance ARN from the map input.
+ * @param errorMessage - Child failure message.
+ * @returns Failed instance fields for notification and the handler result.
+ */
+const failedProcessedInstance = (
+  targetResource: string,
+  errorMessage: string,
+): ProcessedInstance & FailedNotificationInstance => {
+  const location = targetInstanceLocation(targetResource);
+  return {
+    identifier: location.identifier,
+    account: location.account,
+    region: location.region,
+    resource: targetResource,
+    status: 'unknown',
+    outcome: INSTANCE_OUTCOME.FAILED,
+    errorMessage,
+  };
+};
 
 /**
  * Logs a notification send failure for the CloudWatch metric filter.
@@ -437,9 +475,11 @@ const postSlackThread = async (
   instance: ProcessedInstance,
 ): Promise<void> => {
   const display = instanceStatusDisplay(instance.status);
+  const failed = instance.outcome === INSTANCE_OUTCOME.FAILED;
   ctx.logger.info('running-scheduler: posting thread Slack message', {
     identifier: instance.identifier,
     status: instance.status,
+    outcome: instance.outcome,
   });
   await ctx.step('post-slack-child-messages', async () => {
     const secret = await readSlackSecret(slackSecretName);
@@ -450,8 +490,10 @@ const postSlackThread = async (
         ...(threadTs ? { thread_ts: threadTs } : {}),
         attachments: [
           {
-            color: '#36a64f',
-            pretext: `${display.emoji} The status of the EC2 Instance ${instance.identifier} changed to ${display.name} due to the schedule.`,
+            color: failed ? '#d00000' : '#36a64f',
+            pretext: failed
+              ? `❌ The scheduled action failed for EC2 Instance ${instance.identifier}.`
+              : `${display.emoji} The status of the EC2 Instance ${instance.identifier} changed to ${display.name} due to the schedule.`,
             fields: [
               { title: 'Account', value: instance.account, short: true },
               { title: 'Region', value: instance.region, short: true },
@@ -604,30 +646,72 @@ const runRunningScheduler = async (event: SchedulerEvent, ctx: DurableContext) =
     targetResources,
     async (mapCtx: DurableContext, targetResource: string, index: number): Promise<ProcessedInstance> => {
       return mapCtx.runInChildContext(`resource-${index}`, async (childCtx: DurableContext) => {
-        const result = await processOneResource(childCtx, targetResource, params, index, waitLimits);
-        if (slackSecretName === undefined) {
+        try {
+          const result = await processOneResource(childCtx, targetResource, params, index, waitLimits);
+          if (slackSecretName === undefined) {
+            return result;
+          }
+          await postSlackThread(childCtx, slackSecretName, threadTs, result);
           return result;
+        } catch (error: unknown) {
+          // Durable wraps a thrown non-Error as Error before it leaves the child context.
+          const errorMessage = (error as Error).message;
+          if (errorMessage === SLACK_SECRET_INVALID_MESSAGE) {
+            throw error;
+          }
+          if (!errorMessage.includes('ResourceWaitFailed')) {
+            childCtx.logger.error(INSTANCE_ACTION_FAILED_LOG, {
+              identifier: instanceIdFromTargetArn(targetResource),
+              errorMessage,
+            });
+          }
+          if (slackSecretName !== undefined) {
+            await postSlackThread(
+              childCtx,
+              slackSecretName,
+              threadTs,
+              failedProcessedInstance(targetResource, errorMessage),
+            );
+          }
+          throw error;
         }
-        await postSlackThread(childCtx, slackSecretName, threadTs, result);
-        return result;
       });
     },
-    { maxConcurrency },
+    {
+      maxConcurrency,
+      completionConfig: mapCompletionConfig(MAP_COMPLETION_CONTINUE),
+    },
   );
 
+  const failedItems = results.failed().slice().sort((left, right) => left.index - right.index);
+  const secretFailure = failedItems.find((item) => item.error.message === SLACK_SECRET_INVALID_MESSAGE);
+  if (secretFailure !== undefined) {
+    throw new Error(SLACK_SECRET_INVALID_MESSAGE);
+  }
+
   if (hasMapItemFailure(results.failureCount)) {
-    const failedItems = results.failed().slice().sort((left, right) => left.index - right.index);
     const failedNames = failedInstanceIds(targetResources, failedItems.map((item) => item.index));
     const notStarted = notStartedMapCount(targetResources.length, results.totalCount);
-    const firstErrorMessage = failedItems[0]?.error?.message ?? '';
+    const firstErrorMessage = failedItems[0]?.error.message ?? '';
     ctx.logger.error('running-scheduler: map failed', {
       failedNames,
       notStarted,
+      summary: formatMapFailure(failedNames, notStarted, firstErrorMessage),
     });
-    throw new Error(formatMapFailure(failedNames, notStarted, firstErrorMessage));
   }
 
-  const resultList = results.getResults();
+  const succeededResults = results.succeeded().map((item) => ({
+    index: item.index,
+    result: item.result,
+  }));
+  const failedResults = failedItems.map((item) => {
+    const targetResource = targetResources[item.index] ?? '';
+    return {
+      index: item.index,
+      result: failedProcessedInstance(targetResource, item.error.message),
+    };
+  });
+  const resultList = mergeMapInstanceResults(targetResources.length, [...succeededResults, ...failedResults]);
   await publishSummary(ctx, notification, params.Mode, resultList);
 
   ctx.logger.info('running-scheduler: completed', {
@@ -673,15 +757,16 @@ const logExecutionFailure = (error: unknown): void => {
  * Slack reads its secret via {@link secretFetcher} inside each post step (Parameters and Secrets Lambda Extension).
  * The token and channel are not step results, so durable execution history does not store them.
  * Notification send failures are logged as {@link NOTIFICATION_POST_FAILED_LOG} and do not fail the run.
+ * An instance wait failure is logged with the `ResourceWaitFailed` message. A Describe/Start/Stop failure is logged as {@link INSTANCE_ACTION_FAILED_LOG}.
+ * Those instance failures stay in the summary and do not fail the run.
  * Any other failure is written with {@link RUNNING_SCHEDULER_EXECUTION_FAILED_LOG} and rethrown.
  *
  * @param event - Payload from EventBridge Scheduler; must include `Params.TagKey`, `Params.TagValues`, `Params.Mode`.
  * @param ctx - Root durable execution context.
  * @returns
  * - `{ status: 'TargetResourcesNotFound' }` when every tag page has zero instance ARNs. Nothing is sent.
- * - `{ status: 'Completed', processed, results }` when instances were handled (`results` entries match {@link processOneResource} return shape).
- * @throws {Error} If `Params` is invalid, the Slack secret is incomplete or not JSON with `token` and `channel`,
- *   or instance processing fails (including `MapFailed:` with the child `ResourceWaitFailed:*` message).
+ * - `{ status: 'Completed', processed, results }` when instances were handled. `results` includes succeeded, skipped, and failed instances.
+ * @throws {Error} If `Params` is invalid, or the Slack secret is incomplete or not JSON with `token` and `channel`.
  * @throws {import('strict-env-resolver').StrictEnvValidationError} When required env vars are missing or not positive integers.
  * @throws {import('fetch-retrier').FetchRetrierHttpError} When the extension returns a non-retriable HTTP error.
  * @throws {import('fetch-retrier').FetchRetrierNetworkError} When extension requests fail at the network level.

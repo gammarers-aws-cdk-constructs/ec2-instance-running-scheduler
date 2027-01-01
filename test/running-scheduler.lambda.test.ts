@@ -201,6 +201,7 @@ describe('running scheduler slack checkpoint', () => {
         region: 'ap-northeast-1',
         resource: INSTANCE_ARN,
         status: 'running',
+        outcome: 'skipped',
       }],
     });
     const history = historyText(execution);
@@ -314,6 +315,39 @@ describe('running scheduler slack checkpoint', () => {
       thread_ts: expect.anything(),
     }));
   });
+
+  it('posts a thread reply when one instance fails', async () => {
+    useSlack();
+    describeStates('terminated');
+
+    const execution = await runner.run({ payload: startEvent('Start') });
+
+    expect(execution.getStatus()).toBe(ExecutionStatus.SUCCEEDED);
+    expect(mockPostMessage).toHaveBeenCalledTimes(2);
+    expect(mockPostMessage).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      channel: SLACK_CHANNEL,
+      thread_ts: THREAD_TS,
+      attachments: [expect.objectContaining({
+        pretext: expect.stringContaining(INSTANCE_ID),
+      })],
+    }));
+  });
+
+  it('fails the run when the thread secret is incomplete', async () => {
+    useSlack();
+    mockedGetSecretValue()
+      .mockResolvedValueOnce({ token: SLACK_TOKEN, channel: SLACK_CHANNEL })
+      .mockResolvedValue({ channel: SLACK_CHANNEL });
+
+    const execution = await runner.run({ payload: startEvent() });
+
+    expect(execution.getStatus()).toBe(ExecutionStatus.FAILED);
+    expect(execution.getError().errorMessage).toBe('Slack secret must contain token and channel.');
+    expect(consoleError).toHaveBeenCalledWith(RUNNING_SCHEDULER_EXECUTION_FAILED_LOG, {
+      identifier: undefined,
+      errorMessage: 'Slack secret must contain token and channel.',
+    });
+  });
 });
 
 describe('running scheduler instance processing', () => {
@@ -326,6 +360,7 @@ describe('running scheduler instance processing', () => {
     expect(execution.getResult()).toEqual(expect.objectContaining({
       status: 'Completed',
       processed: 1,
+      results: [expect.objectContaining({ identifier: INSTANCE_ID, outcome: 'succeeded' })],
     }));
     expect(ec2Mock).toHaveReceivedCommandWith(StartInstancesCommand, { InstanceIds: [INSTANCE_ID] });
     expect(ec2Mock).not.toHaveReceivedCommand(StopInstancesCommand);
@@ -349,6 +384,9 @@ describe('running scheduler instance processing', () => {
 
     expect(execution.getStatus()).toBe(ExecutionStatus.SUCCEEDED);
     expect(ec2Mock).not.toHaveReceivedCommand(StartInstancesCommand);
+    expect(execution.getResult()).toEqual(expect.objectContaining({
+      results: [expect.objectContaining({ identifier: INSTANCE_ID, outcome: 'skipped' })],
+    }));
   });
 
   it('does not stop an instance that is already stopped', async () => {
@@ -358,6 +396,9 @@ describe('running scheduler instance processing', () => {
 
     expect(execution.getStatus()).toBe(ExecutionStatus.SUCCEEDED);
     expect(ec2Mock).not.toHaveReceivedCommand(StopInstancesCommand);
+    expect(execution.getResult()).toEqual(expect.objectContaining({
+      results: [expect.objectContaining({ identifier: INSTANCE_ID, outcome: 'skipped' })],
+    }));
   });
 
   it('waits while a start is pending', async () => {
@@ -379,39 +420,57 @@ describe('running scheduler instance processing', () => {
     expect(ec2Mock).not.toHaveReceivedCommand(StopInstancesCommand);
   });
 
-  it('fails when the instance state is unexpected', async () => {
+  it('records an unexpected instance state and still completes', async () => {
     describeStates('terminated');
 
     const execution = await runner.run({ payload: startEvent('Start') });
 
-    expect(execution.getStatus()).toBe(ExecutionStatus.FAILED);
-    expect(execution.getError().errorMessage).toContain('MapFailed: names=i-checkpoint123 omittedNames=0 notStarted=0');
-    expect(execution.getError().errorMessage).toContain('ResourceWaitFailed:UnexpectedInstanceState');
-    expect(execution.getError().errorMessage).toContain(INSTANCE_ID);
+    expect(execution.getStatus()).toBe(ExecutionStatus.SUCCEEDED);
+    expect(execution.getResult()).toEqual(expect.objectContaining({
+      status: 'Completed',
+      results: [expect.objectContaining({
+        identifier: INSTANCE_ID,
+        outcome: 'failed',
+        errorMessage: expect.stringContaining('ResourceWaitFailed:UnexpectedInstanceState'),
+      })],
+    }));
+    expect(execution.getOperations().map((operation) => operation.getName())).toContain('log-notification');
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain(RUNNING_SCHEDULER_EXECUTION_FAILED_LOG);
   });
 
-  it('fails when describe omits the state name', async () => {
+  it('records a missing state name and still completes', async () => {
     ec2Mock.reset();
     ec2Mock.on(DescribeInstancesCommand).resolves({ Reservations: [{ Instances: [{}] }] });
     allowStartAndStop();
 
     const execution = await runner.run({ payload: startEvent('Start') });
 
-    expect(execution.getStatus()).toBe(ExecutionStatus.FAILED);
-    expect(execution.getError().errorMessage).toContain('currentState=unknown');
+    expect(execution.getStatus()).toBe(ExecutionStatus.SUCCEEDED);
+    expect(execution.getResult()).toEqual(expect.objectContaining({
+      results: [expect.objectContaining({
+        identifier: INSTANCE_ID,
+        outcome: 'failed',
+        errorMessage: expect.stringContaining('currentState=unknown'),
+      })],
+    }));
   });
 
-  it('fails when the wait loop count is exceeded', async () => {
+  it('records a wait loop limit and still completes', async () => {
     process.env[PROCESS_RESOURCE_MAX_LOOP_COUNT_ENV] = '1';
     describeStates('pending');
 
     const execution = await runner.run({ payload: startEvent('Start') });
 
-    expect(execution.getStatus()).toBe(ExecutionStatus.FAILED);
-    expect(execution.getError().errorMessage).toContain('ResourceWaitFailed:MaxLoopCountExceeded');
+    expect(execution.getStatus()).toBe(ExecutionStatus.SUCCEEDED);
+    expect(execution.getResult()).toEqual(expect.objectContaining({
+      results: [expect.objectContaining({
+        outcome: 'failed',
+        errorMessage: expect.stringContaining('ResourceWaitFailed:MaxLoopCountExceeded'),
+      })],
+    }));
   });
 
-  it('fails when the wait elapsed time is exceeded', async () => {
+  it('records a wait elapsed limit and still completes', async () => {
     process.env[PROCESS_RESOURCE_MAX_ELAPSED_SECONDS_ENV] = '1';
     describeStates('pending');
     let clock = 1_700_000_000_000;
@@ -421,12 +480,65 @@ describe('running scheduler instance processing', () => {
     });
     try {
       const execution = await runner.run({ payload: startEvent('Start') });
-      expect(execution.getStatus()).toBe(ExecutionStatus.FAILED);
-      expect(execution.getError().errorMessage).toContain('ResourceWaitFailed:MaxElapsedTimeExceeded');
-      expect(execution.getError().errorMessage).toContain('currentState=unknown');
+      expect(execution.getStatus()).toBe(ExecutionStatus.SUCCEEDED);
+      expect(execution.getResult()).toEqual(expect.objectContaining({
+        results: [expect.objectContaining({
+          outcome: 'failed',
+          errorMessage: expect.stringContaining('ResourceWaitFailed:MaxElapsedTimeExceeded'),
+        })],
+      }));
     } finally {
       dateNow.mockRestore();
     }
+  });
+
+  it('keeps processing the other instance when one start call fails', async () => {
+    const failedArn = 'arn:aws:ec2:ap-northeast-1:123456789012:instance/i-failed';
+    taggingMock.on(GetResourcesCommand).resolves({
+      ResourceTagMappingList: [
+        { ResourceARN: failedArn },
+        { ResourceARN: INSTANCE_ARN },
+      ],
+    });
+    ec2Mock.reset();
+    ec2Mock.on(DescribeInstancesCommand).callsFake((input: { InstanceIds?: string[] }) => {
+      const instanceId = input.InstanceIds?.[0];
+      if (instanceId === 'i-failed') {
+        return Promise.resolve(described('stopped'));
+      }
+      return Promise.resolve(described('running'));
+    });
+    ec2Mock.on(StartInstancesCommand).callsFake(() => Promise.reject(new Error('UnauthorizedOperation')));
+    ec2Mock.on(StopInstancesCommand).resolves({});
+    useSns();
+
+    const execution = await runner.run({ payload: startEvent('Start') });
+
+    expect(execution.getStatus()).toBe(ExecutionStatus.SUCCEEDED);
+    expect(execution.getResult()).toEqual(expect.objectContaining({
+      status: 'Completed',
+      processed: 2,
+      results: [
+        expect.objectContaining({
+          identifier: 'i-failed',
+          outcome: 'failed',
+          errorMessage: expect.stringContaining('UnauthorizedOperation'),
+        }),
+        expect.objectContaining({
+          identifier: INSTANCE_ID,
+          outcome: 'skipped',
+        }),
+      ],
+    }));
+    expect(snsMock).toHaveReceivedCommandWith(PublishCommand, {
+      TopicArn: TOPIC_ARN,
+      Message: expect.stringContaining('i-failed'),
+    });
+    expect(snsMock).toHaveReceivedCommandWith(PublishCommand, {
+      TopicArn: TOPIC_ARN,
+      Message: expect.stringContaining(INSTANCE_ID),
+    });
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain(RUNNING_SCHEDULER_EXECUTION_FAILED_LOG);
   });
 
   it('parses an instance id that is not a full ARN', async () => {
@@ -489,8 +601,8 @@ describe('running scheduler instance processing', () => {
     expect(execution.getResult()).toEqual(expect.objectContaining({
       processed: 2,
       results: [
-        expect.objectContaining({ identifier: INSTANCE_ID }),
-        expect.objectContaining({ identifier: 'i-page2' }),
+        expect.objectContaining({ identifier: INSTANCE_ID, outcome: 'skipped' }),
+        expect.objectContaining({ identifier: 'i-page2', outcome: 'skipped' }),
       ],
     }));
   });

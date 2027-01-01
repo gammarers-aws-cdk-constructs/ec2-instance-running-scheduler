@@ -3,12 +3,26 @@ import {
   formatMapFailure,
   hasMapItemFailure,
   instanceIdFromTargetArn,
+  MAP_COMPLETION_CONTINUE,
+  MAP_COMPLETION_FAIL_FAST,
   MAP_FAILURE_NAME_LIMIT,
+  mapCompletionConfig,
+  mergeMapInstanceResults,
   namesForMapFailureMessage,
   notStartedMapCount,
+  targetInstanceLocation,
 } from '../src/funcs/core/running-scheduler-map-failure';
 
 const ELEVEN_IDS = ['i-0', 'i-1', 'i-2', 'i-3', 'i-4', 'i-5', 'i-6', 'i-7', 'i-8', 'i-9', 'i-10'] as const;
+
+describe('mapCompletionConfig', () => {
+  it.each([
+    [MAP_COMPLETION_FAIL_FAST, undefined],
+    [MAP_COMPLETION_CONTINUE, { toleratedFailurePercentage: 100 }],
+  ] as const)('completion %s', (completion, expected) => {
+    expect(mapCompletionConfig(completion)).toEqual(expected);
+  });
+});
 
 describe('hasMapItemFailure', () => {
   it.each([
@@ -61,6 +75,33 @@ describe('failedInstanceIds', () => {
     [[5], ['5']],
   ] as const)('indexes %j -> %j', (indexes, expected) => {
     expect(failedInstanceIds(targets, indexes)).toEqual([...expected]);
+  });
+});
+
+describe('targetInstanceLocation', () => {
+  it('parses a full instance ARN', () => {
+    expect(targetInstanceLocation('arn:aws:ec2:ap-northeast-1:123456789012:instance/i-1')).toEqual({
+      identifier: 'i-1',
+      account: '123456789012',
+      region: 'ap-northeast-1',
+    });
+  });
+
+  it('leaves account and region empty when the target is a bare id', () => {
+    expect(targetInstanceLocation('i-short')).toEqual({
+      identifier: 'i-short',
+      account: '',
+      region: '',
+    });
+  });
+});
+
+describe('mergeMapInstanceResults', () => {
+  it('returns succeeded and failed items in input order', () => {
+    expect(mergeMapInstanceResults(3, [
+      { index: 2, result: 'c' },
+      { index: 0, result: 'a' },
+    ])).toEqual(['a', 'c']);
   });
 });
 

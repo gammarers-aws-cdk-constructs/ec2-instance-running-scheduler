@@ -470,7 +470,7 @@ describe('EC2InstanceRunningScheduler failureDetection', () => {
       Namespace: 'AWS/Lambda',
     });
     template.hasResourceProperties('AWS::Logs::MetricFilter', {
-      FilterPattern: '"ResourceWaitFailed"',
+      FilterPattern: '?"ResourceWaitFailed" ?"InstanceActionFailed"',
       MetricTransformations: [{
         MetricNamespace: 'EC2InstanceRunningScheduler',
         MetricName: 'InstanceStatusFailure',

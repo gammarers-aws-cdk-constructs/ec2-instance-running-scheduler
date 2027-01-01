@@ -5,8 +5,18 @@
  * Emoji match the Slack parent line and per-instance status line.
  */
 
-/** One instance included in a completion notification. */
-export interface NotificationInstance {
+/** Per-instance result collected for the run summary. */
+export const INSTANCE_OUTCOME = Object.freeze({
+  SUCCEEDED: 'succeeded',
+  SKIPPED: 'skipped',
+  FAILED: 'failed',
+} as const);
+
+/** Outcome of one instance in {@link NotificationInstance}. */
+export type InstanceOutcome = typeof INSTANCE_OUTCOME[keyof typeof INSTANCE_OUTCOME];
+
+/** Fields shared by every instance in a completion notification. */
+interface NotificationInstanceFields {
   /** Account id parsed from the instance ARN. */
   readonly account: string;
   /** Region parsed from the instance ARN. */
@@ -16,6 +26,32 @@ export interface NotificationInstance {
   /** EC2 state name after processing (for example `running` or `stopped`). */
   readonly status: string;
 }
+
+/** Instance that reached the goal state after a start, stop, or wait. */
+export interface SucceededNotificationInstance extends NotificationInstanceFields {
+  /** Start, stop, or wait changed the instance toward the goal state. */
+  readonly outcome: typeof INSTANCE_OUTCOME.SUCCEEDED;
+}
+
+/** Instance that was already in the goal state. */
+export interface SkippedNotificationInstance extends NotificationInstanceFields {
+  /** The first describe already matched the goal state. */
+  readonly outcome: typeof INSTANCE_OUTCOME.SKIPPED;
+}
+
+/** Instance that did not reach the goal state. */
+export interface FailedNotificationInstance extends NotificationInstanceFields {
+  /** Processing failed for this instance. */
+  readonly outcome: typeof INSTANCE_OUTCOME.FAILED;
+  /** Failure text recorded for the summary. */
+  readonly errorMessage: string;
+}
+
+/** One instance included in a completion notification. */
+export type NotificationInstance =
+  | SucceededNotificationInstance
+  | SkippedNotificationInstance
+  | FailedNotificationInstance;
 
 /** Subject line and plain-text body for one scheduler run. */
 export interface NotificationText {
@@ -83,10 +119,20 @@ export const instanceStatusDisplay = (status: string): InstanceStatusDisplay => 
  * One plain-text block for a single instance.
  *
  * @param instance - Instance fields to include.
- * @returns Five lines: status sentence, account, region, identifier, and status label.
+ * @returns Status sentence plus account, region, identifier, and status. A failed instance also includes the error text.
  */
 export const formatInstanceBlock = (instance: NotificationInstance): string => {
   const display = instanceStatusDisplay(instance.status);
+  if (instance.outcome === INSTANCE_OUTCOME.FAILED) {
+    return [
+      `❌ The scheduled action failed for EC2 Instance ${instance.identifier}.`,
+      `Account: ${instance.account}`,
+      `Region: ${instance.region}`,
+      `Identifier: ${instance.identifier}`,
+      `Status: ${display.name}`,
+      `Error: ${instance.errorMessage}`,
+    ].join('\n');
+  }
   return [
     `${display.emoji} The status of the EC2 Instance ${instance.identifier} changed to ${display.name} due to the schedule.`,
     `Account: ${instance.account}`,

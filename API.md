@@ -1144,7 +1144,7 @@ Extends {@link LambdaFailureDetector} with scheduler-specific log filters.
 Platform alarms from `lambda-failure-detector` include `Errors` and `Throttles`.
 - `lambdaErrorsAlarm` – `AWS/Lambda` `Errors` metric.
 - `lambdaThrottlesAlarm` – `AWS/Lambda` `Throttles` metric.
-- `instanceStatusFailureAlarm` – log filter for `ResourceWaitFailed:*`.
+- `instanceStatusFailureAlarm` – log filter for `ResourceWaitFailed` or `InstanceActionFailed`.
 - `notificationPostFailureAlarm` – log filter for `running-scheduler: notification post failed`.
 - `durableExecutionFailureAlarm` – log filter for {@link RUNNING_SCHEDULER_EXECUTION_FAILED_LOG}.
 
@@ -1299,7 +1299,7 @@ Any object.
 | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.iteratorAgeAlarm">iteratorAgeAlarm</a></code> | <code>aws-cdk-lib.aws_cloudwatch.Alarm</code> | Fires when stream `IteratorAge` reaches the configured threshold, when opted in. |
 | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.logGroup">logGroup</a></code> | <code>aws-cdk-lib.aws_logs.ILogGroup</code> | Log group used for log metric filters, when log filters are configured. |
 | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.durableExecutionFailureAlarm">durableExecutionFailureAlarm</a></code> | <code>aws-cdk-lib.aws_cloudwatch.Alarm</code> | Fires when the handler logs {@link RUNNING_SCHEDULER_EXECUTION_FAILED_LOG}. |
-| <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.instanceStatusFailureAlarm">instanceStatusFailureAlarm</a></code> | <code>aws-cdk-lib.aws_cloudwatch.Alarm</code> | Fires when instance stable-state waiting fails (`ResourceWaitFailed:*`). |
+| <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.instanceStatusFailureAlarm">instanceStatusFailureAlarm</a></code> | <code>aws-cdk-lib.aws_cloudwatch.Alarm</code> | Fires when instance waiting fails (`ResourceWaitFailed`) or a Describe/Start/Stop call fails (`InstanceActionFailed`). |
 | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.notificationPostFailureAlarm">notificationPostFailureAlarm</a></code> | <code>aws-cdk-lib.aws_cloudwatch.Alarm</code> | Fires when a configured Slack, SNS, or EventBridge notification send fails. |
 
 ---
@@ -1434,7 +1434,7 @@ public readonly instanceStatusFailureAlarm: Alarm;
 
 - *Type:* aws-cdk-lib.aws_cloudwatch.Alarm
 
-Fires when instance stable-state waiting fails (`ResourceWaitFailed:*`).
+Fires when instance waiting fails (`ResourceWaitFailed`) or a Describe/Start/Stop call fails (`InstanceActionFailed`).
 
 ---
 

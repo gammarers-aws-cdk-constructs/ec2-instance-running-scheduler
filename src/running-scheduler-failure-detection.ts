@@ -9,7 +9,11 @@ import {
   type LambdaFailureDetection,
   type LogFailureFilter,
 } from 'lambda-failure-detector';
-import { NOTIFICATION_POST_FAILED_LOG, RUNNING_SCHEDULER_EXECUTION_FAILED_LOG } from './settings/consts';
+import {
+  INSTANCE_ACTION_FAILED_LOG,
+  NOTIFICATION_POST_FAILED_LOG,
+  RUNNING_SCHEDULER_EXECUTION_FAILED_LOG,
+} from './settings/consts';
 
 /** CloudWatch custom metric namespace for running-scheduler log-based failure metrics. */
 const METRIC_NAMESPACE = 'EC2InstanceRunningScheduler';
@@ -26,7 +30,7 @@ const DURABLE_EXECUTION_FAILURE_ID = 'DurableExecutionFailure';
 const RUNNING_SCHEDULER_LOG_FILTERS: LogFailureFilter[] = [
   {
     id: INSTANCE_STATUS_FAILURE_ID,
-    filterPattern: '"ResourceWaitFailed"',
+    filterPattern: `?"ResourceWaitFailed" ?"${INSTANCE_ACTION_FAILED_LOG}"`,
     metricNamespace: METRIC_NAMESPACE,
     metricName: 'InstanceStatusFailure',
   },
@@ -107,14 +111,14 @@ const requireLogFilterAlarm = (
  * Platform alarms from `lambda-failure-detector` include `Errors` and `Throttles`.
  * - `lambdaErrorsAlarm` – `AWS/Lambda` `Errors` metric.
  * - `lambdaThrottlesAlarm` – `AWS/Lambda` `Throttles` metric.
- * - `instanceStatusFailureAlarm` – log filter for `ResourceWaitFailed:*`.
+ * - `instanceStatusFailureAlarm` – log filter for `ResourceWaitFailed` or `InstanceActionFailed`.
  * - `notificationPostFailureAlarm` – log filter for `running-scheduler: notification post failed`.
  * - `durableExecutionFailureAlarm` – log filter for {@link RUNNING_SCHEDULER_EXECUTION_FAILED_LOG}.
  *
  * Custom metrics are published under the `EC2InstanceRunningScheduler` namespace.
  */
 export class RunningSchedulerFailureDetection extends LambdaFailureDetector {
-  /** Fires when instance stable-state waiting fails (`ResourceWaitFailed:*`). */
+  /** Fires when instance waiting fails (`ResourceWaitFailed`) or a Describe/Start/Stop call fails (`InstanceActionFailed`). */
   public readonly instanceStatusFailureAlarm: Alarm;
   /** Fires when a configured Slack, SNS, or EventBridge notification send fails. */
   public readonly notificationPostFailureAlarm: Alarm;

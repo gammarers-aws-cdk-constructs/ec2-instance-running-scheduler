@@ -43,6 +43,13 @@ export const NOTIFICATION_POST_FAILED_LOG = 'running-scheduler: notification pos
  */
 export const RUNNING_SCHEDULER_EXECUTION_FAILED_LOG = 'RunningSchedulerExecutionFailed';
 
+/**
+ * Log line written when an instance Describe/Start/Stop call fails.
+ *
+ * Keep the text identical in the handler and the CloudWatch filter.
+ */
+export const INSTANCE_ACTION_FAILED_LOG = 'InstanceActionFailed';
+
 /** `Source` on the scheduler's EventBridge notification event. */
 export const NOTIFICATION_EVENT_SOURCE = 'ec2-instance-running-scheduler';
 

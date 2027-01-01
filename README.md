@@ -17,7 +17,7 @@ AWS CDK construct library that starts and stops tagged EC2 instances on a cron s
 - **Stable-state waiting** – After start/stop, waits and re-describes until `running` or `stopped`, with configurable wait limits (`resourceWait`).
 - **Configurable Lambda runtime** – Memory, invoke timeout, and bounded concurrency via `runtime`; Durable timeout and retention via `durable`.
 - **Optional notification** – Omit `notification` to log only. Otherwise choose one channel: Slack (parent message and thread replies), Amazon SNS (one plain-text message, including email subscriptions), or an EventBridge custom bus (one JSON event). A send failure is logged and does not fail the instance run.
-- **Optional failure detection** – Opt-in CloudWatch alarms via `failureDetection` (`enabled` / optional `alarmTopic`). Uses [`lambda-failure-detector`](https://www.npmjs.com/package/lambda-failure-detector) for platform Lambda `Errors` and `Throttles`, plus scheduler-specific log filters (`ResourceWaitFailed`, notification send failures, and `RunningSchedulerExecutionFailed`). The construct never creates an SNS topic for alarms.
+- **Optional failure detection** – Opt-in CloudWatch alarms via `failureDetection` (`enabled` / optional `alarmTopic`). Uses [`lambda-failure-detector`](https://www.npmjs.com/package/lambda-failure-detector) for platform Lambda `Errors` and `Throttles`, plus scheduler-specific log filters (`ResourceWaitFailed` or `InstanceActionFailed`, notification send failures, and `RunningSchedulerExecutionFailed`). The construct never creates an SNS topic for alarms.
 - **Scheduling toggle** – Enable or disable both schedules without removing the stack (`enableScheduling`).
 
 ## How it works
@@ -25,11 +25,11 @@ AWS CDK construct library that starts and stops tagged EC2 instances on a cron s
 1. Tag EC2 instances in the same account and region with the `targetResource` tag key and one of the tag values **before** enabling schedules.
 2. EventBridge Scheduler invokes the Lambda alias `live` on the start/stop cron with `Params.TagKey`, `Params.TagValues`, and `Params.Mode` (`Start` or `Stop`). A failed delivery is retried twice and only while the event is younger than 15 minutes, then sent to an SQS dead-letter queue. Those limits are not configurable via props today. The queue keeps messages for 14 days.
 3. The Durable handler discovers matching instances via the Resource Groups Tagging API. It reads every `tag:GetResources` page (at most 100 resources each), then starts or stops them in parallel (bounded by `runtime.maxConcurrency`). The log line `running-scheduler: get-target-resources done` includes the instance count and the page count.
-4. For each instance it waits (`resourceWait`) until the desired stable state, or the run fails. The thrown text starts with `MapFailed:` and includes the child `ResourceWaitFailed:*` message. Defaults are 90 loops, 1800 seconds, and 20 seconds between describes. Lambda invoke `timeout` defaults to 15 minutes. Durable `executionTimeout` defaults to 2 hours and `retentionPeriod` to 1 day.
+4. For each instance it waits (`resourceWait`) until the desired stable state. One instance that exceeds a wait limit, is in an unexpected state, or fails a Describe/Start/Stop call is recorded as failed. The other instances still run. Defaults are 90 loops, 1800 seconds, and 20 seconds between describes. Lambda invoke `timeout` defaults to 15 minutes. Durable `executionTimeout` defaults to 2 hours and `retentionPeriod` to 1 day.
 5. When no instance matches on any page, the run returns `TargetResourcesNotFound` and sends nothing.
-6. When instances were processed, the selected channel reports the result:
+6. When instances were processed, the selected channel reports every instance, including failures:
    - **Omitted `notification`** – the same plain text is written to the function log. No Slack, SNS, or EventBridge permission is added.
-   - **Slack** – a parent message, then one thread reply per instance. The secret is read with the Parameters and Secrets Lambda Extension inside each post. Durable execution history stores the thread timestamp, not the token or channel.
+   - **Slack** – a parent message, then one thread reply per instance, including a failed instance. The secret is read with the Parameters and Secrets Lambda Extension inside each post. Durable execution history stores the thread timestamp, not the token or channel.
    - **SNS** – one plain-text publish after every instance finishes. Email subscriptions show that text; HTML is not used.
    - **EventBridge** – one `PutEvents` call to the bus you pass. This construct does not create the bus or a rule.
 7. A Slack, SNS, or EventBridge send failure is logged as `running-scheduler: notification post failed` and the run still completes. A Slack secret that is not JSON with `token` and `channel` throws.
@@ -214,7 +214,7 @@ Written to `PROCESS_RESOURCE_MAX_LOOP_COUNT`, `PROCESS_RESOURCE_MAX_ELAPSED_SECO
 - `maxElapsedSeconds` – Maximum wall-clock seconds spent waiting for one instance to stabilize (default: **1800**, 30 minutes). Must be a positive integer when set.
 - `statusChangeWaitSeconds` – Seconds between describe iterations after start/stop or while transitioning (default: **20**). Must be a positive integer when set.
 
-When a limit is exceeded during waiting, that instance fails with `ResourceWaitFailed:` (`MaxLoopCountExceeded`, `MaxElapsedTimeExceeded`, or `UnexpectedInstanceState` for unknown EC2 states). The run then throws `MapFailed:` and includes that message.
+When a limit is exceeded during waiting, that instance fails with `ResourceWaitFailed:` (`MaxLoopCountExceeded`, `MaxElapsedTimeExceeded`, or `UnexpectedInstanceState` for unknown EC2 states). The run still completes and the summary includes that failure. A Describe, Start, or Stop API error is logged as `InstanceActionFailed` and is also included in the summary.
 
 ### RunningSchedulerRuntimeProps
 
@@ -247,7 +247,7 @@ When enabled:
 |-------|---------|
 | Lambda errors | `AWS/Lambda` `Errors` metric (platform) |
 | Lambda throttles | `AWS/Lambda` `Throttles` metric (platform) |
-| Instance status failure | Log filter: `ResourceWaitFailed` |
+| Instance status failure | Log filter: `ResourceWaitFailed` or `InstanceActionFailed` |
 | Notification post failure | Log filter: `running-scheduler: notification post failed` |
 | Durable execution failure | Log filter: `RunningSchedulerExecutionFailed` |
 
@@ -279,6 +279,7 @@ See [API.md](./API.md).
 - **Slack fails before any instance starts** – The secret must be JSON with non-empty `token` and `channel`. That configuration error fails the run. A later `chat.postMessage` error is logged as `running-scheduler: notification post failed` and does not fail the run.
 - **SNS topic has no email** – Add an email subscription on the topic you passed. The scheduler only publishes.
 - **A start or stop delivery failed** – Scheduler retries that delivery twice, and only until the event is 15 minutes old. The event then sits in the SQS dead-letter queue (14-day retention). After a successful create, stack deletion keeps the queue (`RetainExceptOnCreate`). A failure after the Slack parent post can post that parent again on each retry, at most three deliveries.
+- **One instance failed and the others did not** – The run still completes. Look for `ResourceWaitFailed` or `InstanceActionFailed` in the function log, and for that instance in the notification summary. Invalid `Params` and a Slack secret that is not JSON with `token` and `channel` still fail the run.
 
 ## License
 
