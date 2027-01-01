@@ -32,7 +32,7 @@
     },
     {
       "name": "@gammarers/projen-projects",
-      "version": "^0.8.1",
+      "version": "^0.9.3",
       "type": "build"
     },
     {
@@ -178,6 +178,11 @@
     {
       "name": "lambda-failure-detector",
       "version": "^0.2.1",
+      "type": "peer"
+    },
+    {
+      "name": "resource-criteria-validator",
+      "version": "^0.4.2",
       "type": "peer"
     }
   ],

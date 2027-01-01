@@ -18,7 +18,7 @@ and enforced in the handler before the Durable execution timeout. Lambda memory,
 and map concurrency are set via {@link EC2InstanceRunningSchedulerProps.runtime}; Durable
 execution timeout and history retention via {@link EC2InstanceRunningSchedulerProps.durable};
 log retention via {@link EC2InstanceRunningSchedulerProps.logGroup}. Start/stop IAM is limited
-to instances tagged as {@link TargetResource}. Optional CloudWatch failure
+to instances tagged as {@link ConstructResourceTagCriteria}. Optional CloudWatch failure
 detection is available via {@link EC2InstanceRunningSchedulerProps.failureDetection}.
 
 #### Initializers <a name="Initializers" id="ec2-instance-running-scheduler.EC2InstanceRunningScheduler.Initializer"></a>
@@ -1469,7 +1469,7 @@ const eC2InstanceRunningSchedulerProps: EC2InstanceRunningSchedulerProps = { ...
 
 | **Name** | **Type** | **Description** |
 | --- | --- | --- |
-| <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.targetResource">targetResource</a></code> | <code><a href="#ec2-instance-running-scheduler.TargetResource">TargetResource</a></code> | Tag-based targeting for EC2 instances to start/stop. |
+| <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.targetResource">targetResource</a></code> | <code>resource-criteria-validator.ConstructResourceTagCriteria</code> | Tag-based targeting for EC2 instances to start/stop. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.durable">durable</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerDurableProps">RunningSchedulerDurableProps</a></code> | Durable Execution timeout and history retention. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.enableScheduling">enableScheduling</a></code> | <code>boolean</code> | Whether EventBridge Scheduler rules are enabled. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.failureDetection">failureDetection</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetectionProps">RunningSchedulerFailureDetectionProps</a></code> | Optional CloudWatch alarms and log-based metrics for failure detection. |
@@ -1485,10 +1485,10 @@ const eC2InstanceRunningSchedulerProps: EC2InstanceRunningSchedulerProps = { ...
 ##### `targetResource`<sup>Required</sup> <a name="targetResource" id="ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.targetResource"></a>
 
 ```typescript
-public readonly targetResource: TargetResource;
+public readonly targetResource: ConstructResourceTagCriteria;
 ```
 
-- *Type:* <a href="#ec2-instance-running-scheduler.TargetResource">TargetResource</a>
+- *Type:* resource-criteria-validator.ConstructResourceTagCriteria
 
 Tag-based targeting for EC2 instances to start/stop.
 
@@ -1630,7 +1630,7 @@ const eC2InstanceRunningScheduleStackProps: EC2InstanceRunningScheduleStackProps
 
 | **Name** | **Type** | **Description** |
 | --- | --- | --- |
-| <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.targetResource">targetResource</a></code> | <code><a href="#ec2-instance-running-scheduler.TargetResource">TargetResource</a></code> | Tag-based targeting for EC2 instances to start/stop. |
+| <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.targetResource">targetResource</a></code> | <code>resource-criteria-validator.ConstructResourceTagCriteria</code> | Tag-based targeting for EC2 instances to start/stop. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.durable">durable</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerDurableProps">RunningSchedulerDurableProps</a></code> | Durable Execution timeout and history retention. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.enableScheduling">enableScheduling</a></code> | <code>boolean</code> | Whether EventBridge Scheduler rules are enabled. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.failureDetection">failureDetection</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetectionProps">RunningSchedulerFailureDetectionProps</a></code> | Optional CloudWatch alarms and log-based metrics for failure detection. |
@@ -1658,10 +1658,10 @@ const eC2InstanceRunningScheduleStackProps: EC2InstanceRunningScheduleStackProps
 ##### `targetResource`<sup>Required</sup> <a name="targetResource" id="ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.targetResource"></a>
 
 ```typescript
-public readonly targetResource: TargetResource;
+public readonly targetResource: ConstructResourceTagCriteria;
 ```
 
-- *Type:* <a href="#ec2-instance-running-scheduler.TargetResource">TargetResource</a>
+- *Type:* resource-criteria-validator.ConstructResourceTagCriteria
 
 Tag-based targeting for EC2 instances to start/stop.
 
@@ -2591,55 +2591,6 @@ public readonly topic: ITopic;
 Existing topic.
 
 Attach an email subscription on this topic to deliver mail.
-
----
-
-### TargetResource <a name="TargetResource" id="ec2-instance-running-scheduler.TargetResource"></a>
-
-Defines which EC2 instances are targeted by tag key and values.
-
-Instances must already have this tag. IAM allows `ec2:StartInstances` /
-`ec2:StopInstances` only on instances in the stack account and region whose
-`aws:ResourceTag/<tagKey>` matches one of {@link TargetResource.tagValues}.
-
-#### Initializer <a name="Initializer" id="ec2-instance-running-scheduler.TargetResource.Initializer"></a>
-
-```typescript
-import { TargetResource } from 'ec2-instance-running-scheduler'
-
-const targetResource: TargetResource = { ... }
-```
-
-#### Properties <a name="Properties" id="Properties"></a>
-
-| **Name** | **Type** | **Description** |
-| --- | --- | --- |
-| <code><a href="#ec2-instance-running-scheduler.TargetResource.property.tagKey">tagKey</a></code> | <code>string</code> | Tag key used to select instances (e.g. Schedule). |
-| <code><a href="#ec2-instance-running-scheduler.TargetResource.property.tagValues">tagValues</a></code> | <code>string[]</code> | Tag values that match instances to include. |
-
----
-
-##### `tagKey`<sup>Required</sup> <a name="tagKey" id="ec2-instance-running-scheduler.TargetResource.property.tagKey"></a>
-
-```typescript
-public readonly tagKey: string;
-```
-
-- *Type:* string
-
-Tag key used to select instances (e.g. Schedule).
-
----
-
-##### `tagValues`<sup>Required</sup> <a name="tagValues" id="ec2-instance-running-scheduler.TargetResource.property.tagValues"></a>
-
-```typescript
-public readonly tagValues: string[];
-```
-
-- *Type:* string[]
-
-Tag values that match instances to include.
 
 ---
 

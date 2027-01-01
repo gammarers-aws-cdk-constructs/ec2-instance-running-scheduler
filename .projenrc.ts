@@ -8,9 +8,10 @@ const project = new ProjenCdkConstructLibrary({
   keywords: ['cdk', 'ec2', 'scheduler', 'durable', 'execution', 'lambda', 'slack', 'sns', 'eventbridge'],
   peerDeps: [
     'lambda-failure-detector@^0.2.1',
+    'resource-criteria-validator@^0.4.2',
   ],
   devDeps: [
-    '@gammarers/projen-projects@^0.8.1',
+    '@gammarers/projen-projects@^0.9.3',
     '@aws/durable-execution-sdk-js@^3.1.0',
     '@aws/durable-execution-sdk-js-testing@^1.4.0',
     '@aws-sdk/client-ec2@^3.1111.0',

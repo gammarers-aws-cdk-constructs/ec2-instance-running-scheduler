@@ -64,6 +64,7 @@ import {
   NOTIFICATION_EVENT_SOURCE,
   INSTANCE_ACTION_FAILED_LOG,
   NOTIFICATION_POST_FAILED_LOG,
+  RESOURCE_WAIT_FAILED_LOG,
   RUNNING_SCHEDULER_EXECUTION_FAILED_LOG,
 } from '../settings/consts';
 
@@ -658,7 +659,7 @@ const runRunningScheduler = async (event: SchedulerEvent, ctx: DurableContext) =
           if (errorMessage === SLACK_SECRET_INVALID_MESSAGE) {
             throw error;
           }
-          if (!errorMessage.includes('ResourceWaitFailed')) {
+          if (!errorMessage.includes(RESOURCE_WAIT_FAILED_LOG)) {
             childCtx.logger.error(INSTANCE_ACTION_FAILED_LOG, {
               identifier: instanceIdFromTargetArn(targetResource),
               errorMessage,
@@ -688,14 +689,16 @@ const runRunningScheduler = async (event: SchedulerEvent, ctx: DurableContext) =
     throw new Error(SLACK_SECRET_INVALID_MESSAGE);
   }
 
+  let mapFailureSummary: string | undefined;
   if (hasMapItemFailure(results.failureCount)) {
     const failedNames = failedInstanceIds(targetResources, failedItems.map((item) => item.index));
     const notStarted = notStartedMapCount(targetResources.length, results.totalCount);
     const firstErrorMessage = failedItems[0]?.error.message ?? '';
+    mapFailureSummary = formatMapFailure(failedNames, notStarted, firstErrorMessage);
     ctx.logger.error('running-scheduler: map failed', {
       failedNames,
       notStarted,
-      summary: formatMapFailure(failedNames, notStarted, firstErrorMessage),
+      summary: mapFailureSummary,
     });
   }
 
@@ -712,6 +715,10 @@ const runRunningScheduler = async (event: SchedulerEvent, ctx: DurableContext) =
   });
   const resultList = mergeMapInstanceResults(targetResources.length, [...succeededResults, ...failedResults]);
   await publishSummary(ctx, notification, params.Mode, resultList);
+
+  if (mapFailureSummary !== undefined) {
+    throw new Error(mapFailureSummary);
+  }
 
   ctx.logger.info('running-scheduler: completed', {
     processed: targetResources.length,
@@ -757,8 +764,8 @@ const logExecutionFailure = (error: unknown): void => {
  * The token and channel are not step results, so durable execution history does not store them.
  * Notification send failures are logged as {@link NOTIFICATION_POST_FAILED_LOG} and do not fail the run.
  * An instance wait failure is logged with the `ResourceWaitFailed` message. A Describe/Start/Stop failure is logged as {@link INSTANCE_ACTION_FAILED_LOG}.
- * Those instance failures stay in the summary and do not fail the run.
- * Any other failure is written with {@link RUNNING_SCHEDULER_EXECUTION_FAILED_LOG} and rethrown.
+ * Those instance failures stay in the summary. After the summary is sent, the run fails with the map failure text.
+ * Any failure is written with {@link RUNNING_SCHEDULER_EXECUTION_FAILED_LOG} and rethrown.
  *
  * @param event - Payload from EventBridge Scheduler; must include `Params.TagKey`, `Params.TagValues`, `Params.Mode`.
  * @param ctx - Root durable execution context.

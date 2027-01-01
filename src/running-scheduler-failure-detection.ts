@@ -12,6 +12,7 @@ import {
 import {
   INSTANCE_ACTION_FAILED_LOG,
   NOTIFICATION_POST_FAILED_LOG,
+  RESOURCE_WAIT_FAILED_LOG,
   RUNNING_SCHEDULER_EXECUTION_FAILED_LOG,
 } from './settings/consts';
 
@@ -27,26 +28,32 @@ const DURABLE_EXECUTION_FAILURE_ID = 'DurableExecutionFailure';
  *
  * Defined in one place for this construct; passed into {@link LambdaFailureDetector}.
  */
-const RUNNING_SCHEDULER_LOG_FILTERS: LogFailureFilter[] = [
-  {
-    id: INSTANCE_STATUS_FAILURE_ID,
-    filterPattern: `?"ResourceWaitFailed" ?"${INSTANCE_ACTION_FAILED_LOG}"`,
-    metricNamespace: METRIC_NAMESPACE,
-    metricName: 'InstanceStatusFailure',
-  },
-  {
-    id: NOTIFICATION_POST_FAILURE_ID,
-    filterPattern: `"${NOTIFICATION_POST_FAILED_LOG}"`,
-    metricNamespace: METRIC_NAMESPACE,
-    metricName: 'NotificationPostFailure',
-  },
-  {
-    id: DURABLE_EXECUTION_FAILURE_ID,
-    filterPattern: `"${RUNNING_SCHEDULER_EXECUTION_FAILED_LOG}"`,
-    metricNamespace: METRIC_NAMESPACE,
-    metricName: 'DurableExecutionFailure',
-  },
-];
+const INSTANCE_STATUS_FAILURE_FILTER = Object.freeze({
+  id: INSTANCE_STATUS_FAILURE_ID,
+  filterPattern: `?"${RESOURCE_WAIT_FAILED_LOG}" ?"${INSTANCE_ACTION_FAILED_LOG}"`,
+  metricNamespace: METRIC_NAMESPACE,
+  metricName: 'InstanceStatusFailure',
+} as const);
+
+const NOTIFICATION_POST_FAILURE_FILTER = Object.freeze({
+  id: NOTIFICATION_POST_FAILURE_ID,
+  filterPattern: `"${NOTIFICATION_POST_FAILED_LOG}"`,
+  metricNamespace: METRIC_NAMESPACE,
+  metricName: 'NotificationPostFailure',
+} as const);
+
+const DURABLE_EXECUTION_FAILURE_FILTER = Object.freeze({
+  id: DURABLE_EXECUTION_FAILURE_ID,
+  filterPattern: `"${RUNNING_SCHEDULER_EXECUTION_FAILED_LOG}"`,
+  metricNamespace: METRIC_NAMESPACE,
+  metricName: 'DurableExecutionFailure',
+} as const);
+
+const RUNNING_SCHEDULER_LOG_FILTERS = Object.freeze([
+  INSTANCE_STATUS_FAILURE_FILTER,
+  NOTIFICATION_POST_FAILURE_FILTER,
+  DURABLE_EXECUTION_FAILURE_FILTER,
+] as const);
 
 /**
  * Props accepted by {@link createRunningSchedulerFailureDetection}.
@@ -135,7 +142,7 @@ export class RunningSchedulerFailureDetection extends LambdaFailureDetector {
       lambdaFunction: props.runningScheduleFunction,
       logGroup: props.logGroup,
       alarmTopic: props.alarmTopic,
-      logFilters: RUNNING_SCHEDULER_LOG_FILTERS,
+      logFilters: [...RUNNING_SCHEDULER_LOG_FILTERS],
     });
 
     this.instanceStatusFailureAlarm = requireLogFilterAlarm(this, INSTANCE_STATUS_FAILURE_ID);

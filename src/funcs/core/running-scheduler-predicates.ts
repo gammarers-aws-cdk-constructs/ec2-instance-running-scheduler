@@ -7,6 +7,7 @@ import {
   DEFAULT_MAX_ELAPSED_SECONDS,
   DEFAULT_MAX_LOOP_COUNT,
   DEFAULT_STATUS_CHANGE_WAIT_SECONDS,
+  RESOURCE_WAIT_FAILED_LOG,
 } from '../../settings/consts';
 
 /** Value of `Params.Mode` from the EventBridge Scheduler payload. */
@@ -106,7 +107,7 @@ export interface ResourceWaitFailureContext {
  *
  * @param reason - Failure category.
  * @param context - Instance id, mode, state, loop count, and limits.
- * @returns Message prefixed with `ResourceWaitFailed:` (e.g. `ResourceWaitFailed:MaxLoopCountExceeded: ...`).
+ * @returns Message prefixed with {@link RESOURCE_WAIT_FAILED_LOG} (e.g. `ResourceWaitFailed:MaxLoopCountExceeded: ...`).
  */
 export const formatResourceWaitFailure = (
   reason: ResourceWaitFailureReason,
@@ -115,12 +116,12 @@ export const formatResourceWaitFailure = (
   const common =
     `identifier=${context.identifier} mode=${context.mode} currentState=${context.currentState} loopCount=${context.loopCount}`;
   if (reason === 'MaxLoopCountExceeded') {
-    return `ResourceWaitFailed:MaxLoopCountExceeded: ${common} maxLoopCount=${context.limits.maxLoopCount}`;
+    return `${RESOURCE_WAIT_FAILED_LOG}:MaxLoopCountExceeded: ${common} maxLoopCount=${context.limits.maxLoopCount}`;
   }
   if (reason === 'MaxElapsedTimeExceeded') {
-    return `ResourceWaitFailed:MaxElapsedTimeExceeded: ${common} maxElapsedSeconds=${context.limits.maxElapsedSeconds}`;
+    return `${RESOURCE_WAIT_FAILED_LOG}:MaxElapsedTimeExceeded: ${common} maxElapsedSeconds=${context.limits.maxElapsedSeconds}`;
   }
-  return `ResourceWaitFailed:UnexpectedInstanceState: ${common}`;
+  return `${RESOURCE_WAIT_FAILED_LOG}:UnexpectedInstanceState: ${common}`;
 };
 
 /**

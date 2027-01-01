@@ -18,6 +18,7 @@ import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { type ITopic } from 'aws-cdk-lib/aws-sns';
 import { Queue, QueueEncryption } from 'aws-cdk-lib/aws-sqs';
 import { Construct } from 'constructs';
+import { ResourceCriteriaValidator, type ConstructResourceTagCriteria } from 'resource-criteria-validator';
 import { RunningSchedulerFunction } from './funcs/running-scheduler-function';
 import {
   createRunningSchedulerFailureDetection,
@@ -55,20 +56,6 @@ export interface Schedule {
   readonly hour?: string;
   /** Cron day of week (e.g. MON-FRI). */
   readonly week?: string;
-}
-
-/**
- * Defines which EC2 instances are targeted by tag key and values.
- *
- * Instances must already have this tag. IAM allows `ec2:StartInstances` /
- * `ec2:StopInstances` only on instances in the stack account and region whose
- * `aws:ResourceTag/<tagKey>` matches one of {@link TargetResource.tagValues}.
- */
-export interface TargetResource {
-  /** Tag key used to select instances (e.g. Schedule). */
-  readonly tagKey: string;
-  /** Tag values that match instances to include. */
-  readonly tagValues: string[];
 }
 
 /**
@@ -222,7 +209,7 @@ export interface RunningSchedulerLogGroupProps {
  */
 export interface EC2InstanceRunningSchedulerProps {
   /** Tag-based targeting for EC2 instances to start/stop. */
-  readonly targetResource: TargetResource;
+  readonly targetResource: ConstructResourceTagCriteria;
   /** Whether EventBridge Scheduler rules are enabled. Defaults to true if omitted. */
   readonly enableScheduling?: boolean;
   /**
@@ -350,21 +337,6 @@ const notificationEnvironment = (
 };
 
 /**
- * Ensures {@link TargetResource} can be used in IAM `aws:ResourceTag` conditions.
- *
- * @param targetResource - Tag key and values used to select EC2 instances.
- * @throws {Error} When `tagKey` is empty or `tagValues` is empty.
- */
-const assertTargetResourceForIam = (targetResource: TargetResource): void => {
-  if (targetResource.tagKey === '') {
-    throw new Error('targetResource.tagKey must be a non-empty string');
-  }
-  if (targetResource.tagValues.length === 0) {
-    throw new Error('targetResource.tagValues must contain at least one value');
-  }
-};
-
-/**
  * Schedule target for one start or stop cron.
  *
  * Retry is set here because the schedule invokes alias `live`. `retryAttempts` on the function
@@ -379,7 +351,7 @@ const assertTargetResourceForIam = (targetResource: TargetResource): void => {
 const scheduleLambdaTarget = (
   alias: IFunction,
   deadLetterQueue: Queue,
-  targetResource: TargetResource,
+  targetResource: ConstructResourceTagCriteria,
   mode: 'Start' | 'Stop',
 ): LambdaInvoke => {
   return new LambdaInvoke(alias, {
@@ -398,7 +370,7 @@ const scheduleLambdaTarget = (
 
 /**
  * IAM statement that allows start/stop only on EC2 instances in this account and region
- * whose tags match {@link TargetResource}.
+ * whose tags match {@link ConstructResourceTagCriteria}.
  *
  * `tag:GetResources` and `ec2:DescribeInstances` cannot use resource-level ARNs or
  * resource-tag conditions (AWS API limitation). Start/stop are scoped instead so a
@@ -410,7 +382,7 @@ const scheduleLambdaTarget = (
  */
 const taggedInstanceStartStopStatement = (
   scope: Construct,
-  targetResource: TargetResource,
+  targetResource: ConstructResourceTagCriteria,
 ): PolicyStatement => {
   const instanceArn = Stack.of(scope).formatArn({
     service: 'ec2',
@@ -448,7 +420,7 @@ const taggedInstanceStartStopStatement = (
  * and map concurrency are set via {@link EC2InstanceRunningSchedulerProps.runtime}; Durable
  * execution timeout and history retention via {@link EC2InstanceRunningSchedulerProps.durable};
  * log retention via {@link EC2InstanceRunningSchedulerProps.logGroup}. Start/stop IAM is limited
- * to instances tagged as {@link TargetResource}. Optional CloudWatch failure
+ * to instances tagged as {@link ConstructResourceTagCriteria}. Optional CloudWatch failure
  * detection is available via {@link EC2InstanceRunningSchedulerProps.failureDetection}.
  */
 export class EC2InstanceRunningScheduler extends Construct {
@@ -470,7 +442,7 @@ export class EC2InstanceRunningScheduler extends Construct {
   constructor(scope: Construct, id: string, props: EC2InstanceRunningSchedulerProps) {
     super(scope, id);
 
-    assertTargetResourceForIam(props.targetResource);
+    ResourceCriteriaValidator.assertTagCriteria(props.targetResource, { propPath: 'targetResource' });
     assertNotification(props.notification);
 
     const slackSecret = props.notification?.channel === NOTIFICATION_CHANNEL_SLACK

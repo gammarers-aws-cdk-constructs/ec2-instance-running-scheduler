@@ -50,6 +50,13 @@ export const RUNNING_SCHEDULER_EXECUTION_FAILED_LOG = 'RunningSchedulerExecution
  */
 export const INSTANCE_ACTION_FAILED_LOG = 'InstanceActionFailed';
 
+/**
+ * Prefix of the wait-failure message matched by the instance-status metric filter.
+ *
+ * Keep the text identical in the handler and the CloudWatch filter.
+ */
+export const RESOURCE_WAIT_FAILED_LOG = 'ResourceWaitFailed';
+
 /** `Source` on the scheduler's EventBridge notification event. */
 export const NOTIFICATION_EVENT_SOURCE = 'ec2-instance-running-scheduler';
 
