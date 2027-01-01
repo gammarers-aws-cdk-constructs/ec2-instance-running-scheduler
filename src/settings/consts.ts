@@ -43,6 +43,20 @@ export const NOTIFICATION_POST_FAILED_LOG = 'running-scheduler: notification pos
  */
 export const RUNNING_SCHEDULER_EXECUTION_FAILED_LOG = 'RunningSchedulerExecutionFailed';
 
+/**
+ * Log line written when an instance Describe/Start/Stop call fails.
+ *
+ * Keep the text identical in the handler and the CloudWatch filter.
+ */
+export const INSTANCE_ACTION_FAILED_LOG = 'InstanceActionFailed';
+
+/**
+ * Prefix of the wait-failure message matched by the instance-status metric filter.
+ *
+ * Keep the text identical in the handler and the CloudWatch filter.
+ */
+export const RESOURCE_WAIT_FAILED_LOG = 'ResourceWaitFailed';
+
 /** `Source` on the scheduler's EventBridge notification event. */
 export const NOTIFICATION_EVENT_SOURCE = 'ec2-instance-running-scheduler';
 
@@ -64,7 +78,7 @@ export const PROCESS_RESOURCES_MAX_CONCURRENCY_ENV = 'PROCESS_RESOURCES_MAX_CONC
 /** Default describe/wait iterations per instance. */
 export const DEFAULT_MAX_LOOP_COUNT = 90;
 
-/** Default wall-clock seconds spent waiting for one instance to stabilize. */
+/** Default wait budget in seconds, converted to attempts with {@link DEFAULT_STATUS_CHANGE_WAIT_SECONDS}. */
 export const DEFAULT_MAX_ELAPSED_SECONDS = 1800;
 
 /** Default seconds between describe iterations after start/stop or while transitioning. */

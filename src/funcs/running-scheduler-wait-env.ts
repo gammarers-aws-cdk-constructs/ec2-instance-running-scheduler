@@ -70,12 +70,12 @@ export const parseMaxConcurrencyFromEnv = (): number => {
   return parsed[PROCESS_RESOURCES_MAX_CONCURRENCY_ENV];
 };
 
-const NOTIFICATION_CHANNELS = [
+const NOTIFICATION_CHANNELS = Object.freeze([
   NOTIFICATION_CHANNEL_LOGS,
   NOTIFICATION_CHANNEL_SLACK,
   NOTIFICATION_CHANNEL_SNS,
   NOTIFICATION_CHANNEL_EVENT_BRIDGE,
-] as const;
+] as const);
 
 /** Notification settings resolved from the Lambda environment. */
 export type ResolvedNotification =

@@ -33,19 +33,23 @@ describe('isTransitioningState', () => {
 
 describe('getWaitAbortReason', () => {
   const limits = { maxLoopCount: 3, maxElapsedSeconds: 100, statusChangeWaitSeconds: 20 };
-  const startedAtMs = 1_000_000;
 
   it.each([
-    [0, startedAtMs, startedAtMs, undefined],
-    [2, startedAtMs, startedAtMs + 99_000, undefined],
-    [3, startedAtMs, startedAtMs, 'MaxLoopCountExceeded'],
-    [0, startedAtMs, startedAtMs + 100_000, 'MaxElapsedTimeExceeded'],
+    [0, undefined],
+    [2, undefined],
+    [3, 'MaxLoopCountExceeded'],
   ] as const)(
-    'loopCount=%i now-start=%ims -> %s',
-    (loopCount, startedAt, now, expected) => {
-      expect(getWaitAbortReason(loopCount, startedAt, now, limits)).toBe(expected);
+    'loopCount=%i -> %s',
+    (loopCount, expected) => {
+      expect(getWaitAbortReason(loopCount, limits)).toBe(expected);
     },
   );
+
+  it('aborts when the wait-attempt budget is exhausted', () => {
+    expect(getWaitAbortReason(5, { maxLoopCount: 90, maxElapsedSeconds: 100, statusChangeWaitSeconds: 20 })).toBe(
+      'MaxElapsedTimeExceeded',
+    );
+  });
 });
 
 describe('isLastGetResourcesPage', () => {

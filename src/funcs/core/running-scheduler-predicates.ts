@@ -7,6 +7,7 @@ import {
   DEFAULT_MAX_ELAPSED_SECONDS,
   DEFAULT_MAX_LOOP_COUNT,
   DEFAULT_STATUS_CHANGE_WAIT_SECONDS,
+  RESOURCE_WAIT_FAILED_LOG,
 } from '../../settings/consts';
 
 /** Value of `Params.Mode` from the EventBridge Scheduler payload. */
@@ -16,24 +17,24 @@ export type RunningSchedulerMode = 'Start' | 'Stop';
 export interface ResourceWaitLimits {
   /** Maximum describe/wait loop iterations before failing (each loop may include a durable wait). */
   readonly maxLoopCount: number;
-  /** Maximum wall-clock seconds from the first wait iteration before failing. */
+  /** Wait budget in seconds, converted to an attempt count with {@link ResourceWaitLimits.statusChangeWaitSeconds}. */
   readonly maxElapsedSeconds: number;
   /** Seconds between describe iterations after start/stop or while transitioning. */
   readonly statusChangeWaitSeconds: number;
 }
 
 /** Default wait limits (90 loops × 20s wait ≈ 30 minutes of waits; 30 minutes elapsed). */
-export const DEFAULT_RESOURCE_WAIT_LIMITS: ResourceWaitLimits = {
+export const DEFAULT_RESOURCE_WAIT_LIMITS: ResourceWaitLimits = Object.freeze({
   maxLoopCount: DEFAULT_MAX_LOOP_COUNT,
   maxElapsedSeconds: DEFAULT_MAX_ELAPSED_SECONDS,
   statusChangeWaitSeconds: DEFAULT_STATUS_CHANGE_WAIT_SECONDS,
-};
+});
 
 /**
  * Why per-instance waiting stopped with an error.
  *
  * - `MaxLoopCountExceeded` – {@link getWaitAbortReason} hit {@link ResourceWaitLimits.maxLoopCount}.
- * - `MaxElapsedTimeExceeded` – elapsed wall-clock time exceeded {@link ResourceWaitLimits.maxElapsedSeconds}.
+ * - `MaxElapsedTimeExceeded` – wait attempts reached the budget from {@link ResourceWaitLimits.maxElapsedSeconds}.
  * - `UnexpectedInstanceState` – state is neither stable, actionable, nor a known transition.
  */
 export type ResourceWaitFailureReason =
@@ -63,25 +64,29 @@ export const isTransitioningState = (mode: RunningSchedulerMode, currentState: s
   (mode === 'Stop' && (currentState === 'stopping' || currentState === 'shutting-down'));
 
 /**
- * Returns a wait abort reason when loop count or elapsed time exceeds configured limits.
+ * Attempt budget derived from the wait-second limit and the constant wait interval.
+ *
+ * @param limits - Configured {@link ResourceWaitLimits}.
+ * @returns At least one attempt.
+ */
+const waitAttemptBudget = (limits: ResourceWaitLimits): number =>
+  Math.max(1, Math.ceil(limits.maxElapsedSeconds / limits.statusChangeWaitSeconds));
+
+/**
+ * Returns a wait abort reason when loop count or the wait-attempt budget is exhausted.
  *
  * @param loopCount - Zero-based iteration count for the current wait loop.
- * @param startedAtMs - Epoch milliseconds recorded at the start of waiting (durable step).
- * @param nowMs - Current epoch milliseconds (from a durable step when replay matters).
  * @param limits - Configured {@link ResourceWaitLimits}.
  * @returns Abort reason, or `undefined` when waiting may continue.
  */
 export const getWaitAbortReason = (
   loopCount: number,
-  startedAtMs: number,
-  nowMs: number,
   limits: ResourceWaitLimits,
 ): 'MaxLoopCountExceeded' | 'MaxElapsedTimeExceeded' | undefined => {
   if (loopCount >= limits.maxLoopCount) {
     return 'MaxLoopCountExceeded';
   }
-  const elapsedSeconds = (nowMs - startedAtMs) / 1000;
-  if (elapsedSeconds >= limits.maxElapsedSeconds) {
+  if (loopCount >= waitAttemptBudget(limits)) {
     return 'MaxElapsedTimeExceeded';
   }
   return undefined;
@@ -106,7 +111,7 @@ export interface ResourceWaitFailureContext {
  *
  * @param reason - Failure category.
  * @param context - Instance id, mode, state, loop count, and limits.
- * @returns Message prefixed with `ResourceWaitFailed:` (e.g. `ResourceWaitFailed:MaxLoopCountExceeded: ...`).
+ * @returns Message prefixed with {@link RESOURCE_WAIT_FAILED_LOG} (e.g. `ResourceWaitFailed:MaxLoopCountExceeded: ...`).
  */
 export const formatResourceWaitFailure = (
   reason: ResourceWaitFailureReason,
@@ -115,12 +120,12 @@ export const formatResourceWaitFailure = (
   const common =
     `identifier=${context.identifier} mode=${context.mode} currentState=${context.currentState} loopCount=${context.loopCount}`;
   if (reason === 'MaxLoopCountExceeded') {
-    return `ResourceWaitFailed:MaxLoopCountExceeded: ${common} maxLoopCount=${context.limits.maxLoopCount}`;
+    return `${RESOURCE_WAIT_FAILED_LOG}:MaxLoopCountExceeded: ${common} maxLoopCount=${context.limits.maxLoopCount}`;
   }
   if (reason === 'MaxElapsedTimeExceeded') {
-    return `ResourceWaitFailed:MaxElapsedTimeExceeded: ${common} maxElapsedSeconds=${context.limits.maxElapsedSeconds}`;
+    return `${RESOURCE_WAIT_FAILED_LOG}:MaxElapsedTimeExceeded: ${common} maxElapsedSeconds=${context.limits.maxElapsedSeconds}`;
   }
-  return `ResourceWaitFailed:UnexpectedInstanceState: ${common}`;
+  return `${RESOURCE_WAIT_FAILED_LOG}:UnexpectedInstanceState: ${common}`;
 };
 
 /**

@@ -18,8 +18,9 @@ and enforced in the handler before the Durable execution timeout. Lambda memory,
 and map concurrency are set via {@link EC2InstanceRunningSchedulerProps.runtime}; Durable
 execution timeout and history retention via {@link EC2InstanceRunningSchedulerProps.durable};
 log retention via {@link EC2InstanceRunningSchedulerProps.logGroup}. Start/stop IAM is limited
-to instances tagged as {@link TargetResource}. Optional CloudWatch failure
+to instances tagged as {@link ConstructResourceTagCriteria}. Optional CloudWatch failure
 detection is available via {@link EC2InstanceRunningSchedulerProps.failureDetection}.
+Optional Duration saturation alarms are available via {@link EC2InstanceRunningSchedulerProps.saturationDetection}.
 
 #### Initializers <a name="Initializers" id="ec2-instance-running-scheduler.EC2InstanceRunningScheduler.Initializer"></a>
 
@@ -33,7 +34,7 @@ new EC2InstanceRunningScheduler(scope: Construct, id: string, props: EC2Instance
 | --- | --- | --- |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduler.Initializer.parameter.scope">scope</a></code> | <code>constructs.Construct</code> | - Parent construct. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduler.Initializer.parameter.id">id</a></code> | <code>string</code> | - Construct id. |
-| <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduler.Initializer.parameter.props">props</a></code> | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps">EC2InstanceRunningSchedulerProps</a></code> | - Target tags, schedules, optional notification channel, schedule enable flag, optional {@link ResourceWaitLimits}, {@link RunningSchedulerRuntimeProps}, {@link RunningSchedulerDurableProps}, {@link RunningSchedulerLogGroupProps}, and optional {@link RunningSchedulerFailureDetectionProps}. |
+| <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduler.Initializer.parameter.props">props</a></code> | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps">EC2InstanceRunningSchedulerProps</a></code> | - Target tags, schedules, optional notification channel, schedule enable flag, optional {@link ResourceWaitLimits}, {@link RunningSchedulerRuntimeProps}, {@link RunningSchedulerDurableProps}, {@link RunningSchedulerLogGroupProps}, optional {@link RunningSchedulerFailureDetectionProps}, and optional {@link RunningSchedulerSaturationDetectionProps}. |
 
 ---
 
@@ -57,7 +58,7 @@ Construct id.
 
 - *Type:* <a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps">EC2InstanceRunningSchedulerProps</a>
 
-Target tags, schedules, optional notification channel, schedule enable flag, optional {@link ResourceWaitLimits}, {@link RunningSchedulerRuntimeProps}, {@link RunningSchedulerDurableProps}, {@link RunningSchedulerLogGroupProps}, and optional {@link RunningSchedulerFailureDetectionProps}.
+Target tags, schedules, optional notification channel, schedule enable flag, optional {@link ResourceWaitLimits}, {@link RunningSchedulerRuntimeProps}, {@link RunningSchedulerDurableProps}, {@link RunningSchedulerLogGroupProps}, optional {@link RunningSchedulerFailureDetectionProps}, and optional {@link RunningSchedulerSaturationDetectionProps}.
 
 ---
 
@@ -145,6 +146,7 @@ Any object.
 | --- | --- | --- |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduler.property.node">node</a></code> | <code>constructs.Node</code> | The tree node. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduler.property.failureDetection">failureDetection</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection">RunningSchedulerFailureDetection</a></code> | Failure detection alarms, when {@link EC2InstanceRunningSchedulerProps.failureDetection} is enabled. |
+| <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduler.property.saturationDetection">saturationDetection</a></code> | <code>lambda-saturation-detector.LambdaSaturationDetector</code> | Saturation detection alarms, when {@link EC2InstanceRunningSchedulerProps.saturationDetection} is enabled. |
 
 ---
 
@@ -169,6 +171,18 @@ public readonly failureDetection: RunningSchedulerFailureDetection;
 - *Type:* <a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection">RunningSchedulerFailureDetection</a>
 
 Failure detection alarms, when {@link EC2InstanceRunningSchedulerProps.failureDetection} is enabled.
+
+---
+
+##### `saturationDetection`<sup>Optional</sup> <a name="saturationDetection" id="ec2-instance-running-scheduler.EC2InstanceRunningScheduler.property.saturationDetection"></a>
+
+```typescript
+public readonly saturationDetection: LambdaSaturationDetector;
+```
+
+- *Type:* lambda-saturation-detector.LambdaSaturationDetector
+
+Saturation detection alarms, when {@link EC2InstanceRunningSchedulerProps.saturationDetection} is enabled.
 
 ---
 
@@ -1144,7 +1158,7 @@ Extends {@link LambdaFailureDetector} with scheduler-specific log filters.
 Platform alarms from `lambda-failure-detector` include `Errors` and `Throttles`.
 - `lambdaErrorsAlarm` – `AWS/Lambda` `Errors` metric.
 - `lambdaThrottlesAlarm` – `AWS/Lambda` `Throttles` metric.
-- `instanceStatusFailureAlarm` – log filter for `ResourceWaitFailed:*`.
+- `instanceStatusFailureAlarm` – log filter for `ResourceWaitFailed` or `InstanceActionFailed`.
 - `notificationPostFailureAlarm` – log filter for `running-scheduler: notification post failed`.
 - `durableExecutionFailureAlarm` – log filter for {@link RUNNING_SCHEDULER_EXECUTION_FAILED_LOG}.
 
@@ -1292,14 +1306,15 @@ Any object.
 | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.node">node</a></code> | <code>constructs.Node</code> | The tree node. |
 | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.lambdaErrorsAlarm">lambdaErrorsAlarm</a></code> | <code>aws-cdk-lib.aws_cloudwatch.Alarm</code> | Fires when the Lambda `Errors` metric is non-zero. |
 | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.lambdaThrottlesAlarm">lambdaThrottlesAlarm</a></code> | <code>aws-cdk-lib.aws_cloudwatch.Alarm</code> | Fires when the Lambda `Throttles` metric is non-zero. |
-| <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.logFilterAlarms">logFilterAlarms</a></code> | <code>lambda-failure-detector.LogFailureAlarm[]</code> | Alarms for each log filter, in the same order as {@link LambdaFailureDetectorProps.logFilters}. |
+| <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.logFilterAlarms">logFilterAlarms</a></code> | <code>lambda-failure-detector.LogFailureAlarm[]</code> | Alarms for each log filter, in the same order as {@link LambdaFailureDetectorProps.logFailureFilters}. |
 | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.alarmTopic">alarmTopic</a></code> | <code>aws-cdk-lib.aws_sns.ITopic</code> | SNS topic used for alarm actions, when configured. |
+| <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.compositeFailureAlarm">compositeFailureAlarm</a></code> | <code>aws-cdk-lib.aws_cloudwatch.CompositeAlarm</code> | Composite alarm that fires when any child failure alarm is in ALARM, when opted in. |
 | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.deadLetterErrorsAlarm">deadLetterErrorsAlarm</a></code> | <code>aws-cdk-lib.aws_cloudwatch.Alarm</code> | Fires when `DeadLetterErrors` is non-zero, when opted in. |
 | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.destinationDeliveryFailuresAlarm">destinationDeliveryFailuresAlarm</a></code> | <code>aws-cdk-lib.aws_cloudwatch.Alarm</code> | Fires when `DestinationDeliveryFailures` is non-zero, when opted in. |
 | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.iteratorAgeAlarm">iteratorAgeAlarm</a></code> | <code>aws-cdk-lib.aws_cloudwatch.Alarm</code> | Fires when stream `IteratorAge` reaches the configured threshold, when opted in. |
 | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.logGroup">logGroup</a></code> | <code>aws-cdk-lib.aws_logs.ILogGroup</code> | Log group used for log metric filters, when log filters are configured. |
 | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.durableExecutionFailureAlarm">durableExecutionFailureAlarm</a></code> | <code>aws-cdk-lib.aws_cloudwatch.Alarm</code> | Fires when the handler logs {@link RUNNING_SCHEDULER_EXECUTION_FAILED_LOG}. |
-| <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.instanceStatusFailureAlarm">instanceStatusFailureAlarm</a></code> | <code>aws-cdk-lib.aws_cloudwatch.Alarm</code> | Fires when instance stable-state waiting fails (`ResourceWaitFailed:*`). |
+| <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.instanceStatusFailureAlarm">instanceStatusFailureAlarm</a></code> | <code>aws-cdk-lib.aws_cloudwatch.Alarm</code> | Fires when instance waiting fails (`ResourceWaitFailed`) or a Describe/Start/Stop call fails (`InstanceActionFailed`). |
 | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.notificationPostFailureAlarm">notificationPostFailureAlarm</a></code> | <code>aws-cdk-lib.aws_cloudwatch.Alarm</code> | Fires when a configured Slack, SNS, or EventBridge notification send fails. |
 
 ---
@@ -1348,7 +1363,7 @@ public readonly logFilterAlarms: LogFailureAlarm[];
 
 - *Type:* lambda-failure-detector.LogFailureAlarm[]
 
-Alarms for each log filter, in the same order as {@link LambdaFailureDetectorProps.logFilters}.
+Alarms for each log filter, in the same order as {@link LambdaFailureDetectorProps.logFailureFilters}.
 
 ---
 
@@ -1361,6 +1376,18 @@ public readonly alarmTopic: ITopic;
 - *Type:* aws-cdk-lib.aws_sns.ITopic
 
 SNS topic used for alarm actions, when configured.
+
+---
+
+##### `compositeFailureAlarm`<sup>Optional</sup> <a name="compositeFailureAlarm" id="ec2-instance-running-scheduler.RunningSchedulerFailureDetection.property.compositeFailureAlarm"></a>
+
+```typescript
+public readonly compositeFailureAlarm: CompositeAlarm;
+```
+
+- *Type:* aws-cdk-lib.aws_cloudwatch.CompositeAlarm
+
+Composite alarm that fires when any child failure alarm is in ALARM, when opted in.
 
 ---
 
@@ -1434,7 +1461,7 @@ public readonly instanceStatusFailureAlarm: Alarm;
 
 - *Type:* aws-cdk-lib.aws_cloudwatch.Alarm
 
-Fires when instance stable-state waiting fails (`ResourceWaitFailed:*`).
+Fires when instance waiting fails (`ResourceWaitFailed`) or a Describe/Start/Stop call fails (`InstanceActionFailed`).
 
 ---
 
@@ -1469,7 +1496,7 @@ const eC2InstanceRunningSchedulerProps: EC2InstanceRunningSchedulerProps = { ...
 
 | **Name** | **Type** | **Description** |
 | --- | --- | --- |
-| <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.targetResource">targetResource</a></code> | <code><a href="#ec2-instance-running-scheduler.TargetResource">TargetResource</a></code> | Tag-based targeting for EC2 instances to start/stop. |
+| <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.targetResource">targetResource</a></code> | <code>resource-criteria-validator.ConstructResourceTagCriteria</code> | Tag-based targeting for EC2 instances to start/stop. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.durable">durable</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerDurableProps">RunningSchedulerDurableProps</a></code> | Durable Execution timeout and history retention. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.enableScheduling">enableScheduling</a></code> | <code>boolean</code> | Whether EventBridge Scheduler rules are enabled. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.failureDetection">failureDetection</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetectionProps">RunningSchedulerFailureDetectionProps</a></code> | Optional CloudWatch alarms and log-based metrics for failure detection. |
@@ -1477,6 +1504,7 @@ const eC2InstanceRunningSchedulerProps: EC2InstanceRunningSchedulerProps = { ...
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.notification">notification</a></code> | <code><a href="#ec2-instance-running-scheduler.EventBridgeNotification">EventBridgeNotification</a> \| <a href="#ec2-instance-running-scheduler.SlackNotification">SlackNotification</a> \| <a href="#ec2-instance-running-scheduler.SnsNotification">SnsNotification</a></code> | Where to report a completed run. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.resourceWait">resourceWait</a></code> | <code><a href="#ec2-instance-running-scheduler.ResourceWaitLimits">ResourceWaitLimits</a></code> | Per-instance wait limits for the running scheduler Lambda. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.runtime">runtime</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerRuntimeProps">RunningSchedulerRuntimeProps</a></code> | Lambda memory, invoke timeout, and per-invocation instance concurrency. |
+| <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.saturationDetection">saturationDetection</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerSaturationDetectionProps">RunningSchedulerSaturationDetectionProps</a></code> | Optional CloudWatch alarms for Lambda Duration saturation. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.startSchedule">startSchedule</a></code> | <code><a href="#ec2-instance-running-scheduler.Schedule">Schedule</a></code> | Cron schedule for starting instances. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.stopSchedule">stopSchedule</a></code> | <code><a href="#ec2-instance-running-scheduler.Schedule">Schedule</a></code> | Cron schedule for stopping instances. |
 
@@ -1485,10 +1513,10 @@ const eC2InstanceRunningSchedulerProps: EC2InstanceRunningSchedulerProps = { ...
 ##### `targetResource`<sup>Required</sup> <a name="targetResource" id="ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.targetResource"></a>
 
 ```typescript
-public readonly targetResource: TargetResource;
+public readonly targetResource: ConstructResourceTagCriteria;
 ```
 
-- *Type:* <a href="#ec2-instance-running-scheduler.TargetResource">TargetResource</a>
+- *Type:* resource-criteria-validator.ConstructResourceTagCriteria
 
 Tag-based targeting for EC2 instances to start/stop.
 
@@ -1588,6 +1616,21 @@ Lambda memory, invoke timeout, and per-invocation instance concurrency.
 
 ---
 
+##### `saturationDetection`<sup>Optional</sup> <a name="saturationDetection" id="ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.saturationDetection"></a>
+
+```typescript
+public readonly saturationDetection: RunningSchedulerSaturationDetectionProps;
+```
+
+- *Type:* <a href="#ec2-instance-running-scheduler.RunningSchedulerSaturationDetectionProps">RunningSchedulerSaturationDetectionProps</a>
+- *Default:* disabled when omitted
+
+Optional CloudWatch alarms for Lambda Duration saturation.
+
+Set `enabled: true` to create alarms; optionally pass `alarmTopic` for SNS notifications.
+
+---
+
 ##### `startSchedule`<sup>Optional</sup> <a name="startSchedule" id="ec2-instance-running-scheduler.EC2InstanceRunningSchedulerProps.property.startSchedule"></a>
 
 ```typescript
@@ -1630,7 +1673,7 @@ const eC2InstanceRunningScheduleStackProps: EC2InstanceRunningScheduleStackProps
 
 | **Name** | **Type** | **Description** |
 | --- | --- | --- |
-| <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.targetResource">targetResource</a></code> | <code><a href="#ec2-instance-running-scheduler.TargetResource">TargetResource</a></code> | Tag-based targeting for EC2 instances to start/stop. |
+| <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.targetResource">targetResource</a></code> | <code>resource-criteria-validator.ConstructResourceTagCriteria</code> | Tag-based targeting for EC2 instances to start/stop. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.durable">durable</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerDurableProps">RunningSchedulerDurableProps</a></code> | Durable Execution timeout and history retention. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.enableScheduling">enableScheduling</a></code> | <code>boolean</code> | Whether EventBridge Scheduler rules are enabled. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.failureDetection">failureDetection</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetectionProps">RunningSchedulerFailureDetectionProps</a></code> | Optional CloudWatch alarms and log-based metrics for failure detection. |
@@ -1638,6 +1681,7 @@ const eC2InstanceRunningScheduleStackProps: EC2InstanceRunningScheduleStackProps
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.notification">notification</a></code> | <code><a href="#ec2-instance-running-scheduler.EventBridgeNotification">EventBridgeNotification</a> \| <a href="#ec2-instance-running-scheduler.SlackNotification">SlackNotification</a> \| <a href="#ec2-instance-running-scheduler.SnsNotification">SnsNotification</a></code> | Where to report a completed run. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.resourceWait">resourceWait</a></code> | <code><a href="#ec2-instance-running-scheduler.ResourceWaitLimits">ResourceWaitLimits</a></code> | Per-instance wait limits for the running scheduler Lambda. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.runtime">runtime</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerRuntimeProps">RunningSchedulerRuntimeProps</a></code> | Lambda memory, invoke timeout, and per-invocation instance concurrency. |
+| <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.saturationDetection">saturationDetection</a></code> | <code><a href="#ec2-instance-running-scheduler.RunningSchedulerSaturationDetectionProps">RunningSchedulerSaturationDetectionProps</a></code> | Optional CloudWatch alarms for Lambda Duration saturation. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.startSchedule">startSchedule</a></code> | <code><a href="#ec2-instance-running-scheduler.Schedule">Schedule</a></code> | Cron schedule for starting instances. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.stopSchedule">stopSchedule</a></code> | <code><a href="#ec2-instance-running-scheduler.Schedule">Schedule</a></code> | Cron schedule for stopping instances. |
 | <code><a href="#ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.analyticsReporting">analyticsReporting</a></code> | <code>boolean</code> | Include runtime versioning information in this Stack. |
@@ -1658,10 +1702,10 @@ const eC2InstanceRunningScheduleStackProps: EC2InstanceRunningScheduleStackProps
 ##### `targetResource`<sup>Required</sup> <a name="targetResource" id="ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.targetResource"></a>
 
 ```typescript
-public readonly targetResource: TargetResource;
+public readonly targetResource: ConstructResourceTagCriteria;
 ```
 
-- *Type:* <a href="#ec2-instance-running-scheduler.TargetResource">TargetResource</a>
+- *Type:* resource-criteria-validator.ConstructResourceTagCriteria
 
 Tag-based targeting for EC2 instances to start/stop.
 
@@ -1758,6 +1802,21 @@ public readonly runtime: RunningSchedulerRuntimeProps;
 - *Default:* 512 MB, 15 minutes, {@link DEFAULT_MAX_CONCURRENCY } (10)
 
 Lambda memory, invoke timeout, and per-invocation instance concurrency.
+
+---
+
+##### `saturationDetection`<sup>Optional</sup> <a name="saturationDetection" id="ec2-instance-running-scheduler.EC2InstanceRunningScheduleStackProps.property.saturationDetection"></a>
+
+```typescript
+public readonly saturationDetection: RunningSchedulerSaturationDetectionProps;
+```
+
+- *Type:* <a href="#ec2-instance-running-scheduler.RunningSchedulerSaturationDetectionProps">RunningSchedulerSaturationDetectionProps</a>
+- *Default:* disabled when omitted
+
+Optional CloudWatch alarms for Lambda Duration saturation.
+
+Set `enabled: true` to create alarms; optionally pass `alarmTopic` for SNS notifications.
 
 ---
 
@@ -2099,7 +2158,7 @@ const resourceWaitLimits: ResourceWaitLimits = { ... }
 
 | **Name** | **Type** | **Description** |
 | --- | --- | --- |
-| <code><a href="#ec2-instance-running-scheduler.ResourceWaitLimits.property.maxElapsedSeconds">maxElapsedSeconds</a></code> | <code>number</code> | Maximum wall-clock seconds spent waiting for a single instance to stabilize. |
+| <code><a href="#ec2-instance-running-scheduler.ResourceWaitLimits.property.maxElapsedSeconds">maxElapsedSeconds</a></code> | <code>number</code> | Wait budget in seconds for one instance to stabilize. |
 | <code><a href="#ec2-instance-running-scheduler.ResourceWaitLimits.property.maxLoopCount">maxLoopCount</a></code> | <code>number</code> | Maximum describe/wait loop iterations per instance. |
 | <code><a href="#ec2-instance-running-scheduler.ResourceWaitLimits.property.statusChangeWaitSeconds">statusChangeWaitSeconds</a></code> | <code>number</code> | Seconds to wait between describe iterations after start/stop or while transitioning. |
 
@@ -2114,7 +2173,9 @@ public readonly maxElapsedSeconds: number;
 - *Type:* number
 - *Default:* {@link DEFAULT_MAX_ELAPSED_SECONDS } (1800, 30 minutes)
 
-Maximum wall-clock seconds spent waiting for a single instance to stabilize.
+Wait budget in seconds for one instance to stabilize.
+
+Converted to an attempt count with {@link ResourceWaitLimits.statusChangeWaitSeconds}.
 
 ---
 
@@ -2197,10 +2258,9 @@ How long to retain durable execution history.
 
 ### RunningSchedulerFailureDetectionProps <a name="RunningSchedulerFailureDetectionProps" id="ec2-instance-running-scheduler.RunningSchedulerFailureDetectionProps"></a>
 
-Opt-in failure detection for {@link EC2InstanceRunningScheduler }.
+Opt-in failure detection for {@link ec2-instance-running-scheduler.EC2InstanceRunningScheduler }.
 
-Pass as `EC2InstanceRunningSchedulerProps.failureDetection`. Extends
-{@link LambdaFailureDetection} (`enabled` / `alarmTopic`). Which log failures are
+Pass as `EC2InstanceRunningSchedulerProps.failureDetection`. Which log failures are
 monitored is defined in this module and applied by {@link RunningSchedulerFailureDetection}.
 
 #### Initializer <a name="Initializer" id="ec2-instance-running-scheduler.RunningSchedulerFailureDetectionProps.Initializer"></a>
@@ -2215,8 +2275,8 @@ const runningSchedulerFailureDetectionProps: RunningSchedulerFailureDetectionPro
 
 | **Name** | **Type** | **Description** |
 | --- | --- | --- |
-| <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetectionProps.property.alarmTopic">alarmTopic</a></code> | <code>aws-cdk-lib.aws_sns.ITopic</code> | SNS topic for alarm notifications. |
-| <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetectionProps.property.enabled">enabled</a></code> | <code>boolean</code> | When true, creates failure detection alarms and log-based metrics. |
+| <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetectionProps.property.alarmTopic">alarmTopic</a></code> | <code>aws-cdk-lib.aws_sns.ITopic</code> | Existing SNS topic for alarm actions. |
+| <code><a href="#ec2-instance-running-scheduler.RunningSchedulerFailureDetectionProps.property.enabled">enabled</a></code> | <code>boolean</code> | When `true`, creates the failure detection alarms. |
 
 ---
 
@@ -2228,9 +2288,9 @@ public readonly alarmTopic: ITopic;
 
 - *Type:* aws-cdk-lib.aws_sns.ITopic
 
-SNS topic for alarm notifications.
+Existing SNS topic for alarm actions.
 
-When omitted, alarms are created without SNS actions.
+When omitted, alarms have no SNS actions.
 
 ---
 
@@ -2241,9 +2301,8 @@ public readonly enabled: boolean;
 ```
 
 - *Type:* boolean
-- *Default:* false when omitted
 
-When true, creates failure detection alarms and log-based metrics.
+When `true`, creates the failure detection alarms.
 
 ---
 
@@ -2365,7 +2424,7 @@ How long to retain application logs.
 Lambda invoke settings and bounded parallelism for the running scheduler function.
 
 Increase {@link memorySize} and {@link maxConcurrency} when a single invocation targets
-many instances or regions.
+many instances.
 
 #### Initializer <a name="Initializer" id="ec2-instance-running-scheduler.RunningSchedulerRuntimeProps.Initializer"></a>
 
@@ -2424,6 +2483,55 @@ Invoke timeout for the Lambda function (not the durable execution timeout).
 
 AWS Lambda's maximum invoke timeout is 15 minutes. Durable waits can continue
 beyond this via {@link RunningSchedulerDurableProps.executionTimeout}.
+
+---
+
+### RunningSchedulerSaturationDetectionProps <a name="RunningSchedulerSaturationDetectionProps" id="ec2-instance-running-scheduler.RunningSchedulerSaturationDetectionProps"></a>
+
+Opt-in saturation detection for the EC2 instance running scheduler.
+
+Pass as `EC2InstanceRunningSchedulerProps.saturationDetection`.
+
+#### Initializer <a name="Initializer" id="ec2-instance-running-scheduler.RunningSchedulerSaturationDetectionProps.Initializer"></a>
+
+```typescript
+import { RunningSchedulerSaturationDetectionProps } from 'ec2-instance-running-scheduler'
+
+const runningSchedulerSaturationDetectionProps: RunningSchedulerSaturationDetectionProps = { ... }
+```
+
+#### Properties <a name="Properties" id="Properties"></a>
+
+| **Name** | **Type** | **Description** |
+| --- | --- | --- |
+| <code><a href="#ec2-instance-running-scheduler.RunningSchedulerSaturationDetectionProps.property.alarmTopic">alarmTopic</a></code> | <code>aws-cdk-lib.aws_sns.ITopic</code> | Existing SNS topic for alarm actions. |
+| <code><a href="#ec2-instance-running-scheduler.RunningSchedulerSaturationDetectionProps.property.enabled">enabled</a></code> | <code>boolean</code> | When `true`, creates the Duration saturation alarms. |
+
+---
+
+##### `alarmTopic`<sup>Optional</sup> <a name="alarmTopic" id="ec2-instance-running-scheduler.RunningSchedulerSaturationDetectionProps.property.alarmTopic"></a>
+
+```typescript
+public readonly alarmTopic: ITopic;
+```
+
+- *Type:* aws-cdk-lib.aws_sns.ITopic
+
+Existing SNS topic for alarm actions.
+
+When omitted, alarms have no SNS actions.
+
+---
+
+##### `enabled`<sup>Optional</sup> <a name="enabled" id="ec2-instance-running-scheduler.RunningSchedulerSaturationDetectionProps.property.enabled"></a>
+
+```typescript
+public readonly enabled: boolean;
+```
+
+- *Type:* boolean
+
+When `true`, creates the Duration saturation alarms.
 
 ---
 
@@ -2591,55 +2699,6 @@ public readonly topic: ITopic;
 Existing topic.
 
 Attach an email subscription on this topic to deliver mail.
-
----
-
-### TargetResource <a name="TargetResource" id="ec2-instance-running-scheduler.TargetResource"></a>
-
-Defines which EC2 instances are targeted by tag key and values.
-
-Instances must already have this tag. IAM allows `ec2:StartInstances` /
-`ec2:StopInstances` only on instances in the stack account and region whose
-`aws:ResourceTag/<tagKey>` matches one of {@link TargetResource.tagValues}.
-
-#### Initializer <a name="Initializer" id="ec2-instance-running-scheduler.TargetResource.Initializer"></a>
-
-```typescript
-import { TargetResource } from 'ec2-instance-running-scheduler'
-
-const targetResource: TargetResource = { ... }
-```
-
-#### Properties <a name="Properties" id="Properties"></a>
-
-| **Name** | **Type** | **Description** |
-| --- | --- | --- |
-| <code><a href="#ec2-instance-running-scheduler.TargetResource.property.tagKey">tagKey</a></code> | <code>string</code> | Tag key used to select instances (e.g. Schedule). |
-| <code><a href="#ec2-instance-running-scheduler.TargetResource.property.tagValues">tagValues</a></code> | <code>string[]</code> | Tag values that match instances to include. |
-
----
-
-##### `tagKey`<sup>Required</sup> <a name="tagKey" id="ec2-instance-running-scheduler.TargetResource.property.tagKey"></a>
-
-```typescript
-public readonly tagKey: string;
-```
-
-- *Type:* string
-
-Tag key used to select instances (e.g. Schedule).
-
----
-
-##### `tagValues`<sup>Required</sup> <a name="tagValues" id="ec2-instance-running-scheduler.TargetResource.property.tagValues"></a>
-
-```typescript
-public readonly tagValues: string[];
-```
-
-- *Type:* string[]
-
-Tag values that match instances to include.
 
 ---
 

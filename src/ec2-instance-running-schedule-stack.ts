@@ -1,4 +1,4 @@
-import { Stack, StackProps } from 'aws-cdk-lib';
+import { Stack, type StackProps } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import {
   EC2InstanceRunningScheduler,
@@ -39,6 +39,7 @@ export class EC2InstanceRunningScheduleStack extends Stack {
       durable: props.durable,
       logGroup: props.logGroup,
       failureDetection: props.failureDetection,
+      saturationDetection: props.saturationDetection,
     });
   }
 }

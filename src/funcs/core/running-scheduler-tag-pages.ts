@@ -43,7 +43,7 @@ export const collectTaggedInstanceArns = async (
     pageCount += 1;
     const pageArns = (page.ResourceTagMappingList ?? [])
       .map((mapping) => mapping.ResourceARN)
-      .filter((arn): arn is string => arn != null);
+      .filter((arn): arn is string => arn !== undefined);
     arns.push(...pageArns);
     paginationToken = page.PaginationToken;
   } while (!isLastGetResourcesPage(paginationToken));

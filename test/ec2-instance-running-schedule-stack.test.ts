@@ -330,34 +330,22 @@ describe('EC2InstanceRunningScheduler IAM', () => {
     });
   });
 
-  it('throws when tagKey is empty', () => {
+  it.each([
+    ['tagKey is empty', { tagKey: '', tagValues: ['YES'] }, /targetResource\.tagKey/],
+    ['tagKey is blank', { tagKey: '  ', tagValues: ['YES'] }, /targetResource\.tagKey/],
+    ['tagKey starts with aws:', { tagKey: 'aws:Schedule', tagValues: ['YES'] }, /targetResource\.tagKey/],
+    ['tagValues is empty', { tagKey: 'Schedule', tagValues: [] }, /targetResource\.tagValues/],
+    ['tagValues contains a blank value', { tagKey: 'Schedule', tagValues: ['  '] }, /targetResource\.tagValues/],
+  ] as const)('throws when %s', (_label, targetResource, message) => {
     const app = new App();
     const stack = new Stack(app, 'TestStack');
 
     expect(() => {
       new EC2InstanceRunningScheduler(stack, 'Scheduler', {
         ...baseProps,
-        targetResource: {
-          tagKey: '',
-          tagValues: ['YES'],
-        },
+        targetResource,
       });
-    }).toThrow(/tagKey/);
-  });
-
-  it('throws when tagValues is empty', () => {
-    const app = new App();
-    const stack = new Stack(app, 'TestStack');
-
-    expect(() => {
-      new EC2InstanceRunningScheduler(stack, 'Scheduler', {
-        ...baseProps,
-        targetResource: {
-          tagKey: 'Schedule',
-          tagValues: [],
-        },
-      });
-    }).toThrow(/tagValues/);
+    }).toThrow(message);
   });
 });
 
@@ -448,6 +436,22 @@ describe('EC2InstanceRunningScheduler failureDetection', () => {
     template.resourceCountIs('AWS::SNS::Topic', 0);
   });
 
+  it('does not create alarms when enabled is false', () => {
+    const app = new App();
+    const stack = new Stack(app, 'TestStack');
+    new EC2InstanceRunningScheduler(stack, 'Scheduler', {
+      ...baseProps,
+      failureDetection: {
+        enabled: false,
+      },
+    });
+    const template = Template.fromStack(stack);
+
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 0);
+    template.resourceCountIs('AWS::Logs::MetricFilter', 0);
+    template.resourceCountIs('AWS::SNS::Topic', 0);
+  });
+
   it('creates failure detection alarms and log metric filters when enabled', () => {
     const app = new App();
     const stack = new Stack(app, 'TestStack');
@@ -470,7 +474,7 @@ describe('EC2InstanceRunningScheduler failureDetection', () => {
       Namespace: 'AWS/Lambda',
     });
     template.hasResourceProperties('AWS::Logs::MetricFilter', {
-      FilterPattern: '"ResourceWaitFailed"',
+      FilterPattern: '?"ResourceWaitFailed" ?"InstanceActionFailed"',
       MetricTransformations: [{
         MetricNamespace: 'EC2InstanceRunningScheduler',
         MetricName: 'InstanceStatusFailure',
@@ -553,6 +557,91 @@ describe('EC2InstanceRunningScheduler failureDetection', () => {
     } finally {
       findLogFilterAlarm.mockRestore();
     }
+  });
+});
+
+describe('EC2InstanceRunningScheduler saturationDetection', () => {
+  const defaultTimeoutMs = Duration.minutes(15).toMilliseconds();
+  const p95Threshold = Math.round(defaultTimeoutMs * 0.8);
+  const p99Threshold = Math.round(defaultTimeoutMs * 0.9);
+
+  it('does not create alarms by default', () => {
+    const app = new App();
+    const stack = new Stack(app, 'TestStack');
+    new EC2InstanceRunningScheduler(stack, 'Scheduler', {
+      ...baseProps,
+    });
+    const template = Template.fromStack(stack);
+
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 0);
+    template.resourceCountIs('AWS::SNS::Topic', 0);
+  });
+
+  it('does not create alarms when enabled is false', () => {
+    const app = new App();
+    const stack = new Stack(app, 'TestStack');
+    new EC2InstanceRunningScheduler(stack, 'Scheduler', {
+      ...baseProps,
+      saturationDetection: {
+        enabled: false,
+      },
+    });
+    const template = Template.fromStack(stack);
+
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 0);
+    template.resourceCountIs('AWS::SNS::Topic', 0);
+  });
+
+  it('creates Duration p95 and p99 alarms when enabled', () => {
+    const app = new App();
+    const stack = new Stack(app, 'TestStack');
+    new EC2InstanceRunningScheduler(stack, 'Scheduler', {
+      ...baseProps,
+      saturationDetection: {
+        enabled: true,
+      },
+    });
+    const template = Template.fromStack(stack);
+
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 2);
+    template.resourceCountIs('AWS::SNS::Topic', 0);
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'AWS/Lambda',
+      MetricName: 'Duration',
+      ExtendedStatistic: 'p95',
+      Threshold: p95Threshold,
+      ComparisonOperator: 'GreaterThanOrEqualToThreshold',
+    });
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'AWS/Lambda',
+      MetricName: 'Duration',
+      ExtendedStatistic: 'p99',
+      Threshold: p99Threshold,
+      ComparisonOperator: 'GreaterThanOrEqualToThreshold',
+    });
+    const alarms = template.findResources('AWS::CloudWatch::Alarm');
+    const alarmActions = Object.values(alarms).map((alarm) => alarm.Properties?.AlarmActions);
+    expect(alarmActions.every((actions) => actions === undefined)).toBe(true);
+  });
+
+  it('wires alarm actions when alarmTopic is provided', () => {
+    const app = new App();
+    const stack = new Stack(app, 'TestStack');
+    const alarmTopic = new Topic(stack, 'OpsAlerts');
+    new EC2InstanceRunningScheduler(stack, 'Scheduler', {
+      ...baseProps,
+      saturationDetection: {
+        enabled: true,
+        alarmTopic,
+      },
+    });
+    const template = Template.fromStack(stack);
+
+    template.resourceCountIs('AWS::SNS::Topic', 1);
+    const alarms = template.findResources('AWS::CloudWatch::Alarm');
+    const alarmActions = Object.values(alarms).map((alarm) => alarm.Properties?.AlarmActions);
+    expect(alarmActions.every((actions) => Array.isArray(actions) && actions.length === 1)).toBe(true);
+    expect(alarmActions.every((actions) => JSON.stringify(actions).includes('OpsAlerts'))).toBe(true);
   });
 });
 
