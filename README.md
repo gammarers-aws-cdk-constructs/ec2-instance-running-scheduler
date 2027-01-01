@@ -27,7 +27,7 @@ AWS CDK construct library that starts and stops tagged EC2 instances on a cron s
 3. The Durable handler discovers matching instances via the Resource Groups Tagging API. It reads every `tag:GetResources` page (at most 100 resources each), then starts or stops them in parallel (bounded by `runtime.maxConcurrency`). The log line `running-scheduler: get-target-resources done` includes the instance count and the page count.
 4. For each instance it waits (`resourceWait`) until the desired stable state. One instance that exceeds a wait limit, is in an unexpected state, or fails a Describe/Start/Stop call is recorded as failed. The other instances still run. Defaults are 90 loops, 1800 seconds, and 20 seconds between describes. Lambda invoke `timeout` defaults to 15 minutes. Durable `executionTimeout` defaults to 2 hours and `retentionPeriod` to 1 day.
 5. When no instance matches on any page, the run returns `TargetResourcesNotFound` and sends nothing.
-6. When instances were processed, the selected channel reports every instance, including failures:
+6. When instances were processed, the selected channel reports every instance, including failures. An instance that was already `running` or `stopped` is reported as already in that state. An instance that this run started, stopped, or waited into the goal state is reported as changed:
    - **Omitted `notification`** – the same plain text is written to the function log. No Slack, SNS, or EventBridge permission is added.
    - **Slack** – a parent message, then one thread reply per instance, including a failed instance. The secret is read with the Parameters and Secrets Lambda Extension inside each post. Durable execution history stores the thread timestamp, not the token or channel.
    - **SNS** – one plain-text publish after every instance finishes. Email subscriptions show that text; HTML is not used.
@@ -111,7 +111,7 @@ Deploy checklist:
 
 ### Embed in an existing stack
 
-Use `EC2InstanceRunningScheduler` when the scheduler shares a stack with other resources. Put the SNS topic in that stack and subscribe the email protocol yourself. The construct grants `sns:Publish` on that topic and does not create the subscription. The message is plain text: the subject is `😆 Starts the scheduled EC2 Instance.` or `🥱 Stops the scheduled EC2 Instance.`, and the body is one block per instance (emoji, account, region, identifier, status).
+Use `EC2InstanceRunningScheduler` when the scheduler shares a stack with other resources. Put the SNS topic in that stack and subscribe the email protocol yourself. The construct grants `sns:Publish` on that topic and does not create the subscription. The message is plain text: the subject is `😆 Starts the scheduled EC2 Instance.` or `🥱 Stops the scheduled EC2 Instance.`, and the body is one block per instance (emoji, account, region, identifier, status). An instance that was already in the goal state uses `already RUNNING` or `already STOPPED`. An instance this run changed uses `changed to RUNNING` or `changed to STOPPED`.
 
 ```typescript
 import { App, Stack, TimeZone } from 'aws-cdk-lib';
@@ -268,6 +268,7 @@ See [API.md](./API.md).
 - Choose one notification channel. Logs, Slack, SNS, and EventBridge are not combined.
 - The construct does not create an SNS topic, an email subscription, or an EventBridge bus. Alarm topics are also passed in and are separate from `notification`.
 - SNS email is the plain-text `Message`. The `Subject` is the same parent line Slack uses. Emoji are included. HTML is not sent.
+- An instance that was already in the goal state stays in the summary with `already RUNNING` or `already STOPPED`. It is not reported as changed.
 - A notification send failure does not fail the start/stop run. A Slack secret with the wrong JSON shape does.
 - Start/stop IAM allows `ec2:StartInstances` and `ec2:StopInstances` only on instances in this account and region whose tag matches `targetResource`. Describe and tag lookup remain `Resource: *` because those APIs do not support resource-level permissions.
 - Durable `wait` and `map` names are part of the execution checkpoint. A run that resumes after those names change fails replay.

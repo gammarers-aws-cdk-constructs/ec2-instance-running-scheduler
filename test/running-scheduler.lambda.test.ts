@@ -236,6 +236,9 @@ describe('running scheduler slack checkpoint', () => {
     expect(mockPostMessage).toHaveBeenNthCalledWith(2, expect.objectContaining({
       channel: SLACK_CHANNEL,
       thread_ts: THREAD_TS,
+      attachments: [expect.objectContaining({
+        pretext: expect.stringContaining('already RUNNING'),
+      })],
     }));
     expect(ec2Mock).not.toHaveReceivedCommand(StartInstancesCommand);
   });
@@ -352,6 +355,7 @@ describe('running scheduler slack checkpoint', () => {
 
 describe('running scheduler instance processing', () => {
   it('starts a stopped instance and reports logs', async () => {
+    useSns();
     describeStates('stopped', 'running');
 
     const execution = await runner.run({ payload: startEvent('Start') });
@@ -364,7 +368,10 @@ describe('running scheduler instance processing', () => {
     }));
     expect(ec2Mock).toHaveReceivedCommandWith(StartInstancesCommand, { InstanceIds: [INSTANCE_ID] });
     expect(ec2Mock).not.toHaveReceivedCommand(StopInstancesCommand);
-    expect(execution.getOperations().map((operation) => operation.getName())).toContain('log-notification');
+    expect(snsMock).toHaveReceivedCommandWith(PublishCommand, {
+      TopicArn: TOPIC_ARN,
+      Message: expect.stringContaining('changed to RUNNING'),
+    });
   });
 
   it('stops a running instance', async () => {
@@ -380,6 +387,7 @@ describe('running scheduler instance processing', () => {
   });
 
   it('does not start an instance that is already running', async () => {
+    useSns();
     const execution = await runner.run({ payload: startEvent('Start') });
 
     expect(execution.getStatus()).toBe(ExecutionStatus.SUCCEEDED);
@@ -387,9 +395,18 @@ describe('running scheduler instance processing', () => {
     expect(execution.getResult()).toEqual(expect.objectContaining({
       results: [expect.objectContaining({ identifier: INSTANCE_ID, outcome: 'skipped' })],
     }));
+    expect(snsMock).toHaveReceivedCommandWith(PublishCommand, {
+      TopicArn: TOPIC_ARN,
+      Message: expect.stringContaining('already RUNNING'),
+    });
+    expect(snsMock).toHaveReceivedCommandWith(PublishCommand, {
+      TopicArn: TOPIC_ARN,
+      Message: expect.not.stringContaining('changed to RUNNING'),
+    });
   });
 
   it('does not stop an instance that is already stopped', async () => {
+    useSns();
     describeStates('stopped');
 
     const execution = await runner.run({ payload: startEvent('Stop') });
@@ -399,6 +416,14 @@ describe('running scheduler instance processing', () => {
     expect(execution.getResult()).toEqual(expect.objectContaining({
       results: [expect.objectContaining({ identifier: INSTANCE_ID, outcome: 'skipped' })],
     }));
+    expect(snsMock).toHaveReceivedCommandWith(PublishCommand, {
+      TopicArn: TOPIC_ARN,
+      Message: expect.stringContaining('already STOPPED'),
+    });
+    expect(snsMock).toHaveReceivedCommandWith(PublishCommand, {
+      TopicArn: TOPIC_ARN,
+      Message: expect.not.stringContaining('changed to STOPPED'),
+    });
   });
 
   it('waits while a start is pending', async () => {
@@ -634,7 +659,7 @@ describe('running scheduler notifications', () => {
     expect(snsMock).toHaveReceivedCommandWith(PublishCommand, {
       TopicArn: TOPIC_ARN,
       Subject: '😆 Starts the scheduled EC2 Instance.',
-      Message: expect.stringContaining(INSTANCE_ID),
+      Message: expect.stringContaining('already RUNNING'),
     });
     const history = historyText(execution);
     expect(history).toContain(INSTANCE_ID);
@@ -673,6 +698,12 @@ describe('running scheduler notifications', () => {
         EventBusName: EVENT_BUS_NAME,
         Source: 'ec2-instance-running-scheduler',
         DetailType: 'EC2InstanceRunningScheduler.Completed',
+        Detail: expect.stringContaining('already STOPPED'),
+      })],
+    });
+    expect(eventsMock).toHaveReceivedCommandWith(PutEventsCommand, {
+      Entries: [expect.objectContaining({
+        Detail: expect.stringContaining('"outcome":"skipped"'),
       })],
     });
     expect(historyText(execution)).not.toContain(EVENT_BUS_NAME);

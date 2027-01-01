@@ -24,6 +24,7 @@ import {
   buildNotificationEventDetail,
   formatNotificationText,
   INSTANCE_OUTCOME,
+  instanceNotificationSentence,
   instanceStatusDisplay,
   notificationSubject,
   type FailedNotificationInstance,
@@ -491,9 +492,7 @@ const postSlackThread = async (
         attachments: [
           {
             color: failed ? '#d00000' : '#36a64f',
-            pretext: failed
-              ? `❌ The scheduled action failed for EC2 Instance ${instance.identifier}.`
-              : `${display.emoji} The status of the EC2 Instance ${instance.identifier} changed to ${display.name} due to the schedule.`,
+            pretext: instanceNotificationSentence(instance),
             fields: [
               { title: 'Account', value: instance.account, short: true },
               { title: 'Region', value: instance.region, short: true },

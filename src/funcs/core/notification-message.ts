@@ -116,6 +116,25 @@ export const instanceStatusDisplay = (status: string): InstanceStatusDisplay => 
 };
 
 /**
+ * Status sentence for one instance in logs, SNS, EventBridge, and Slack.
+ *
+ * A skipped instance was already in the goal state. A succeeded instance reached that state during this run.
+ *
+ * @param instance - Instance fields to include.
+ * @returns One sentence for the instance outcome.
+ */
+export const instanceNotificationSentence = (instance: NotificationInstance): string => {
+  const display = instanceStatusDisplay(instance.status);
+  if (instance.outcome === INSTANCE_OUTCOME.FAILED) {
+    return `❌ The scheduled action failed for EC2 Instance ${instance.identifier}.`;
+  }
+  if (instance.outcome === INSTANCE_OUTCOME.SKIPPED) {
+    return `${display.emoji} The EC2 Instance ${instance.identifier} is already ${display.name}.`;
+  }
+  return `${display.emoji} The status of the EC2 Instance ${instance.identifier} changed to ${display.name} due to the schedule.`;
+};
+
+/**
  * One plain-text block for a single instance.
  *
  * @param instance - Instance fields to include.
@@ -125,7 +144,7 @@ export const formatInstanceBlock = (instance: NotificationInstance): string => {
   const display = instanceStatusDisplay(instance.status);
   if (instance.outcome === INSTANCE_OUTCOME.FAILED) {
     return [
-      `❌ The scheduled action failed for EC2 Instance ${instance.identifier}.`,
+      instanceNotificationSentence(instance),
       `Account: ${instance.account}`,
       `Region: ${instance.region}`,
       `Identifier: ${instance.identifier}`,
@@ -134,7 +153,7 @@ export const formatInstanceBlock = (instance: NotificationInstance): string => {
     ].join('\n');
   }
   return [
-    `${display.emoji} The status of the EC2 Instance ${instance.identifier} changed to ${display.name} due to the schedule.`,
+    instanceNotificationSentence(instance),
     `Account: ${instance.account}`,
     `Region: ${instance.region}`,
     `Identifier: ${instance.identifier}`,

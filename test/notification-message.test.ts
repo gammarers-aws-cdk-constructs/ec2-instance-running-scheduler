@@ -23,6 +23,19 @@ const failedInstance = {
   errorMessage: 'UnauthorizedOperation',
 };
 
+const skippedRunning = {
+  ...instance,
+  identifier: 'i-skip-run',
+  outcome: 'skipped' as const,
+};
+
+const skippedStopped = {
+  ...instance,
+  identifier: 'i-skip-stop',
+  status: 'stopped',
+  outcome: 'skipped' as const,
+};
+
 describe('notificationSubject', () => {
   it.each([
     ['Start', '😆 Starts the scheduled EC2 Instance.'],
@@ -67,6 +80,17 @@ describe('formatNotificationText', () => {
     expect(text.message).toContain('i-fail');
     expect(text.message).toContain('UnauthorizedOperation');
     expect(text.message).toContain(formatInstanceBlock(failedInstance));
+  });
+
+  it.each([
+    [skippedRunning, 'already RUNNING'],
+    [skippedStopped, 'already STOPPED'],
+  ] as const)('uses already wording for a skipped instance %#', (skipped, phrase) => {
+    const block = formatInstanceBlock(skipped);
+
+    expect(block).toContain(phrase);
+    expect(block).not.toContain('changed to');
+    expect(formatNotificationText('Start', [instance, skipped]).message).toContain(phrase);
   });
 });
 
