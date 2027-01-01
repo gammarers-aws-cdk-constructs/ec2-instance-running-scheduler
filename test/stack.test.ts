@@ -330,34 +330,22 @@ describe('EC2InstanceRunningScheduler IAM', () => {
     });
   });
 
-  it('throws when tagKey is empty', () => {
+  it.each([
+    ['tagKey is empty', { tagKey: '', tagValues: ['YES'] }, /targetResource\.tagKey/],
+    ['tagKey is blank', { tagKey: '  ', tagValues: ['YES'] }, /targetResource\.tagKey/],
+    ['tagKey starts with aws:', { tagKey: 'aws:Schedule', tagValues: ['YES'] }, /targetResource\.tagKey/],
+    ['tagValues is empty', { tagKey: 'Schedule', tagValues: [] }, /targetResource\.tagValues/],
+    ['tagValues contains a blank value', { tagKey: 'Schedule', tagValues: ['  '] }, /targetResource\.tagValues/],
+  ] as const)('throws when %s', (_label, targetResource, message) => {
     const app = new App();
     const stack = new Stack(app, 'TestStack');
 
     expect(() => {
       new EC2InstanceRunningScheduler(stack, 'Scheduler', {
         ...baseProps,
-        targetResource: {
-          tagKey: '',
-          tagValues: ['YES'],
-        },
+        targetResource,
       });
-    }).toThrow(/tagKey/);
-  });
-
-  it('throws when tagValues is empty', () => {
-    const app = new App();
-    const stack = new Stack(app, 'TestStack');
-
-    expect(() => {
-      new EC2InstanceRunningScheduler(stack, 'Scheduler', {
-        ...baseProps,
-        targetResource: {
-          tagKey: 'Schedule',
-          tagValues: [],
-        },
-      });
-    }).toThrow(/tagValues/);
+    }).toThrow(message);
   });
 });
 
