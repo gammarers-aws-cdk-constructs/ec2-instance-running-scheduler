@@ -18,6 +18,7 @@ AWS CDK construct library that starts and stops tagged EC2 instances on a cron s
 - **Configurable Lambda runtime** – Memory, invoke timeout, and bounded concurrency via `runtime`; Durable timeout and retention via `durable`.
 - **Optional notification** – Omit `notification` to log only. Otherwise choose one channel: Slack (parent message and thread replies), Amazon SNS (one plain-text message, including email subscriptions), or an EventBridge custom bus (one JSON event). A send failure is logged and does not fail the instance run.
 - **Optional failure detection** – Opt-in CloudWatch alarms via `failureDetection` (`enabled` / optional `alarmTopic`). Uses [`lambda-failure-detector`](https://www.npmjs.com/package/lambda-failure-detector) for platform Lambda `Errors` and `Throttles`, plus scheduler-specific log filters (`ResourceWaitFailed` or `InstanceActionFailed`, notification send failures, and `RunningSchedulerExecutionFailed`). The construct never creates an SNS topic for alarms.
+- **Optional saturation detection** – Opt-in CloudWatch Duration alarms via `saturationDetection` (`enabled` / optional `alarmTopic`). Uses [`lambda-saturation-detector`](https://www.npmjs.com/package/lambda-saturation-detector). The construct never creates an SNS topic for alarms.
 - **Scheduling toggle** – Enable or disable both schedules without removing the stack (`enableScheduling`).
 
 ## How it works
@@ -25,7 +26,7 @@ AWS CDK construct library that starts and stops tagged EC2 instances on a cron s
 1. Tag EC2 instances in the same account and region with the `targetResource` tag key and one of the tag values **before** enabling schedules. Synthesis rejects a blank `tagKey` or tag value, a `tagKey` that starts with `aws:`, characters AWS does not allow in tags, and an empty `tagValues` list.
 2. EventBridge Scheduler invokes the Lambda alias `live` on the start/stop cron with `Params.TagKey`, `Params.TagValues`, and `Params.Mode` (`Start` or `Stop`). A failed delivery is retried twice and only while the event is younger than 15 minutes, then sent to an SQS dead-letter queue. Those limits are not configurable via props today. The queue keeps messages for 14 days.
 3. The Durable handler discovers matching instances via the Resource Groups Tagging API. It reads every `tag:GetResources` page (at most 100 resources each), then starts or stops them in parallel (bounded by `runtime.maxConcurrency`). The log line `running-scheduler: get-target-resources done` includes the instance count and the page count.
-4. For each instance it waits (`resourceWait`) until the desired stable state. One instance that exceeds a wait limit, is in an unexpected state, or fails a Describe/Start/Stop call is recorded as failed. The other instances still run. After the summary is sent, the run fails if any instance failed. Defaults are 90 loops, 1800 seconds, and 20 seconds between describes. Lambda invoke `timeout` defaults to 15 minutes. Durable `executionTimeout` defaults to 2 hours and `retentionPeriod` to 1 day.
+4. For each instance it waits (`resourceWait`) until the desired stable state. One instance that exceeds a wait limit, is in an unexpected state, or fails a Describe/Start/Stop call is recorded as failed. The other instances still run. After the summary is sent, the run fails if any instance failed. Defaults are 90 loops, a 1800-second wait budget converted to attempts with the 20-second wait interval, and 20 seconds between describes. Lambda invoke `timeout` defaults to 15 minutes. Durable `executionTimeout` defaults to 2 hours and `retentionPeriod` to 1 day.
 5. When no instance matches on any page, the run returns `TargetResourcesNotFound` and sends nothing.
 6. When instances were processed, the selected channel reports every instance, including failures. An instance that was already `running` or `stopped` is reported as already in that state. An instance that this run started, stopped, or waited into the goal state is reported as changed:
    - **Omitted `notification`** – the same plain text is written to the function log. No Slack, SNS, or EventBridge permission is added.
@@ -34,6 +35,7 @@ AWS CDK construct library that starts and stops tagged EC2 instances on a cron s
    - **EventBridge** – one `PutEvents` call to the bus you pass. This construct does not create the bus or a rule.
 7. A Slack, SNS, or EventBridge send failure is logged as `running-scheduler: notification post failed` and the run still completes. A Slack secret that is not JSON with `token` and `channel` throws.
 8. When `failureDetection.enabled` is `true`, CloudWatch alarms cover Lambda `Errors`, Lambda `Throttles`, and the scheduler log filters above. Pass `failureDetection.alarmTopic` to attach SNS actions to an existing topic. That topic is separate from `notification`.
+9. When `saturationDetection.enabled` is `true`, CloudWatch Duration alarms watch p95 and p99 of each invocation interval that is not suspended on a durable wait. The thresholds come from the function `timeout` and the configured ratios. Durable `executionTimeout` is not measured. Pass `saturationDetection.alarmTopic` to attach SNS actions to an existing topic.
 
 **Tag an instance (AWS CLI)**
 
@@ -105,7 +107,7 @@ app.synth();
 
 Deploy checklist:
 
-1. Install this package and peers (`aws-cdk-lib`, `constructs`, `lambda-failure-detector`, `resource-criteria-validator`) in your CDK app.
+1. Install this package and peers (`aws-cdk-lib`, `constructs`, `lambda-failure-detector`, `lambda-saturation-detector`, `resource-criteria-validator`) in your CDK app.
 2. Tag each target instance with `Schedule=YES` in the same account and region before the schedules run.
 3. From the CDK app: `npx cdk deploy EC2InstanceRunningScheduleStack`
 
@@ -186,6 +188,27 @@ new EC2InstanceRunningScheduler(stack, 'EC2InstanceRunningScheduler', {
 });
 ```
 
+### Saturation detection
+
+Saturation detection is off by default. Pass `saturationDetection: { enabled: true }` to create CloudWatch Duration alarms for p95 and p99. The thresholds are the function `timeout` multiplied by the p95 and p99 ratios, rounded to the nearest millisecond. Duration alarms watch each invocation interval that is not suspended on a durable wait. They do not measure durable `executionTimeout`. The construct does not create an SNS topic. Pass an existing topic as `alarmTopic` to attach SNS actions. Omit `alarmTopic` and the alarms have no actions. That topic is separate from `notification`.
+
+```typescript
+import { Topic } from 'aws-cdk-lib/aws-sns';
+
+const alarmTopic = new Topic(stack, 'SchedulerSaturationAlarms');
+
+new EC2InstanceRunningScheduler(stack, 'EC2InstanceRunningScheduler', {
+  targetResource: {
+    tagKey: 'Schedule',
+    tagValues: ['YES'],
+  },
+  saturationDetection: {
+    enabled: true,
+    alarmTopic,
+  },
+});
+```
+
 ## Options
 
 ### EC2InstanceRunningScheduler
@@ -204,10 +227,13 @@ new EC2InstanceRunningScheduler(stack, 'EC2InstanceRunningScheduler', {
 | `failureDetection` | `RunningSchedulerFailureDetectionProps` | No | Optional CloudWatch alarms and log-based metrics (see below). |
 | `failureDetection.enabled` | `boolean` | No | Create alarms when `true` (default: disabled when omitted). |
 | `failureDetection.alarmTopic` | `sns.ITopic` | No | Existing topic for alarm actions. Omit for alarms without SNS actions. |
+| `saturationDetection` | `RunningSchedulerSaturationDetectionProps` | No | Optional Duration saturation alarms (see below). |
+| `saturationDetection.enabled` | `boolean` | No | Create alarms when `true` (default: disabled when omitted). |
+| `saturationDetection.alarmTopic` | `sns.ITopic` | No | Existing topic for alarm actions. Omit for alarms without SNS actions. |
 
 ### EC2InstanceRunningScheduleStack
 
-Accepts every `EC2InstanceRunningScheduler` prop (`targetResource`, `notification`, `startSchedule`, `stopSchedule`, `enableScheduling`, `resourceWait`, `runtime`, `durable`, `logGroup`, `failureDetection`) plus standard `StackProps`. The stack forwards those scheduler fields to `EC2InstanceRunningScheduler`.
+Accepts every `EC2InstanceRunningScheduler` prop (`targetResource`, `notification`, `startSchedule`, `stopSchedule`, `enableScheduling`, `resourceWait`, `runtime`, `durable`, `logGroup`, `failureDetection`, `saturationDetection`) plus standard `StackProps`. The stack forwards those scheduler fields to `EC2InstanceRunningScheduler`.
 
 ### ConstructResourceTagCriteria
 
@@ -236,7 +262,7 @@ Pass one channel. Omit the prop to log only.
 Written to `PROCESS_RESOURCE_MAX_LOOP_COUNT`, `PROCESS_RESOURCE_MAX_ELAPSED_SECONDS`, and `PROCESS_RESOURCE_STATUS_CHANGE_WAIT_SECONDS` on the running scheduler Lambda.
 
 - `maxLoopCount` – Maximum describe/wait loop iterations per instance (default: **90**). Must be a positive integer when set.
-- `maxElapsedSeconds` – Maximum wall-clock seconds spent waiting for one instance to stabilize (default: **1800**, 30 minutes). Must be a positive integer when set.
+- `maxElapsedSeconds` – Wait budget in seconds for one instance to stabilize (default: **1800**, 30 minutes). Converted to an attempt count with `statusChangeWaitSeconds`. Must be a positive integer when set.
 - `statusChangeWaitSeconds` – Seconds between describe iterations after start/stop or while transitioning (default: **20**). Must be a positive integer when set.
 
 When a limit is exceeded during waiting, that instance fails with `ResourceWaitFailed:` (`MaxLoopCountExceeded`, `MaxElapsedTimeExceeded`, or `UnexpectedInstanceState` for unknown EC2 states). The summary includes that failure. After the summary is sent, the run fails. A Describe, Start, or Stop API error is logged as `InstanceActionFailed` and is also included in the summary.
@@ -261,7 +287,7 @@ Lambda invoke settings. Written `maxConcurrency` to `PROCESS_RESOURCES_MAX_CONCU
 
 ### RunningSchedulerFailureDetectionProps
 
-Extends `LambdaFailureDetection` from `lambda-failure-detector` (`enabled` / `alarmTopic`). Alarms are created only when `enabled` is `true`. The scheduler adds its own log filters on top of that package's platform alarms. The construct does **not** create an SNS topic.
+Alarms are created only when `enabled` is `true`. The scheduler adds its own log filters on top of `lambda-failure-detector` platform alarms. The construct does **not** create an SNS topic.
 
 - `enabled` – When `true`, creates five CloudWatch alarms and three log metric filters (default: disabled when omitted).
 - `alarmTopic` – Optional `sns.ITopic` for alarm actions. When omitted, alarms are created without SNS actions.
@@ -278,6 +304,15 @@ When enabled:
 
 Custom metrics use the `EC2InstanceRunningScheduler` namespace. Access created alarms via `EC2InstanceRunningScheduler.failureDetection` when enabled.
 
+### RunningSchedulerSaturationDetectionProps
+
+Alarms are created only when `enabled` is `true`. The construct does **not** create an SNS topic.
+
+- `enabled` – When `true`, creates p95 and p99 Duration alarms (default: disabled when omitted).
+- `alarmTopic` – Optional `sns.ITopic` for alarm actions. When omitted, alarms are created without SNS actions.
+
+Duration alarms use the function `timeout` and the p95 / p99 ratios. They watch each invocation interval that is not suspended on a durable wait. Durable `executionTimeout` is not measured. Access created alarms via `EC2InstanceRunningScheduler.saturationDetection` when enabled.
+
 ## API
 
 See [API.md](./API.md).
@@ -285,7 +320,7 @@ See [API.md](./API.md).
 ## Requirements
 
 - **Node.js** ≥ 20.0.0 (for developing or synthesizing CDK apps that depend on this package).
-- **aws-cdk-lib** ^2.232.0, **constructs** ^10.5.1, **lambda-failure-detector** ^0.2.1, and **resource-criteria-validator** ^0.4.2 (peer dependencies).
+- **aws-cdk-lib** ^2.232.0, **constructs** ^10.5.1, **lambda-failure-detector** ^0.5.0, **lambda-saturation-detector** ^0.2.5, and **resource-criteria-validator** ^0.4.2 (peer dependencies).
 - **AWS** – EventBridge Scheduler; Lambda with Durable Execution (Node.js **24.x** runtime in the construct); EC2 (`DescribeInstances`, `StartInstances`, `StopInstances`); Resource Groups Tagging API (`tag:GetResources`); an SQS dead-letter queue for schedule deliveries that exhaust the retry limit. Slack also needs Secrets Manager and the Parameters and Secrets Lambda Extension. SNS needs `sns:Publish` on the topic you pass. EventBridge needs `events:PutEvents` on the bus you pass. The construct adds those permissions for the channel you select, and it creates the dead-letter queue.
 
 ## Notes

@@ -18,6 +18,7 @@ import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { type ITopic } from 'aws-cdk-lib/aws-sns';
 import { Queue, QueueEncryption } from 'aws-cdk-lib/aws-sqs';
 import { Construct } from 'constructs';
+import { type LambdaSaturationDetector } from 'lambda-saturation-detector';
 import { ResourceCriteriaValidator, type ConstructResourceTagCriteria } from 'resource-criteria-validator';
 import { RunningSchedulerFunction } from './funcs/running-scheduler-function';
 import {
@@ -25,6 +26,10 @@ import {
   type RunningSchedulerFailureDetection,
   type RunningSchedulerFailureDetectionProps,
 } from './running-scheduler-failure-detection';
+import {
+  createRunningSchedulerSaturationDetection,
+  type RunningSchedulerSaturationDetectionProps,
+} from './running-scheduler-saturation-detection';
 import {
   DEFAULT_MAX_CONCURRENCY,
   DEFAULT_MAX_ELAPSED_SECONDS,
@@ -118,7 +123,9 @@ export interface ResourceWaitLimits {
    */
   readonly maxLoopCount?: number;
   /**
-   * Maximum wall-clock seconds spent waiting for a single instance to stabilize.
+   * Wait budget in seconds for one instance to stabilize.
+   *
+   * Converted to an attempt count with {@link ResourceWaitLimits.statusChangeWaitSeconds}.
    *
    * @default {@link DEFAULT_MAX_ELAPSED_SECONDS} (1800, 30 minutes)
    */
@@ -254,6 +261,14 @@ export interface EC2InstanceRunningSchedulerProps {
    * @default disabled when omitted
    */
   readonly failureDetection?: RunningSchedulerFailureDetectionProps;
+  /**
+   * Optional CloudWatch alarms for Lambda Duration saturation.
+   *
+   * Set `enabled: true` to create alarms; optionally pass `alarmTopic` for SNS notifications.
+   *
+   * @default disabled when omitted
+   */
+  readonly saturationDetection?: RunningSchedulerSaturationDetectionProps;
 }
 
 const DEFAULT_LAMBDA_MEMORY_SIZE = 512;
@@ -422,10 +437,13 @@ const taggedInstanceStartStopStatement = (
  * log retention via {@link EC2InstanceRunningSchedulerProps.logGroup}. Start/stop IAM is limited
  * to instances tagged as {@link ConstructResourceTagCriteria}. Optional CloudWatch failure
  * detection is available via {@link EC2InstanceRunningSchedulerProps.failureDetection}.
+ * Optional Duration saturation alarms are available via {@link EC2InstanceRunningSchedulerProps.saturationDetection}.
  */
 export class EC2InstanceRunningScheduler extends Construct {
   /** Failure detection alarms, when {@link EC2InstanceRunningSchedulerProps.failureDetection} is enabled. */
   public readonly failureDetection?: RunningSchedulerFailureDetection;
+  /** Saturation detection alarms, when {@link EC2InstanceRunningSchedulerProps.saturationDetection} is enabled. */
+  public readonly saturationDetection?: LambdaSaturationDetector;
 
   /**
    * Defines IAM, logging, optional failure detection alarms, two cron schedules (start/stop),
@@ -437,7 +455,8 @@ export class EC2InstanceRunningScheduler extends Construct {
    * @param props - Target tags, schedules, optional notification channel, schedule enable flag, optional
    *   {@link ResourceWaitLimits}, {@link RunningSchedulerRuntimeProps},
    *   {@link RunningSchedulerDurableProps}, {@link RunningSchedulerLogGroupProps},
-   *   and optional {@link RunningSchedulerFailureDetectionProps}.
+   *   optional {@link RunningSchedulerFailureDetectionProps},
+   *   and optional {@link RunningSchedulerSaturationDetectionProps}.
    */
   constructor(scope: Construct, id: string, props: EC2InstanceRunningSchedulerProps) {
     super(scope, id);
@@ -474,6 +493,7 @@ export class EC2InstanceRunningScheduler extends Construct {
       props.runtime?.memorySize,
       DEFAULT_LAMBDA_MEMORY_SIZE,
     );
+    const lambdaTimeout = props.runtime?.timeout ?? DEFAULT_LAMBDA_TIMEOUT;
 
     // Durable Functions-based Running Scheduler (previous Step Functions logic implemented in Lambda).
     // Durable Execution requires Node.js 22+.
@@ -485,7 +505,7 @@ export class EC2InstanceRunningScheduler extends Construct {
     const runningScheduleFunction = new RunningSchedulerFunction(this, 'RunningSchedulerFunction', {
       description: 'Starts and stops tagged EC2 instances on EventBridge Scheduler schedules.',
       architecture: Architecture.ARM_64,
-      timeout: props.runtime?.timeout ?? DEFAULT_LAMBDA_TIMEOUT,
+      timeout: lambdaTimeout,
       memorySize,
       durableConfig: {
         executionTimeout: props.durable?.executionTimeout ?? DEFAULT_DURABLE_EXECUTION_TIMEOUT,
@@ -555,6 +575,11 @@ export class EC2InstanceRunningScheduler extends Construct {
       failureDetection: props.failureDetection,
       runningScheduleFunction,
       logGroup: runningScheduleFunctionLogGroup,
+    });
+    this.saturationDetection = createRunningSchedulerSaturationDetection(this, 'SaturationDetection', {
+      saturationDetection: props.saturationDetection,
+      runningScheduleFunction,
+      timeout: lambdaTimeout,
     });
 
     // See: https://docs.aws.amazon.com/lambda/latest/dg/durable-getting-started-iac.html

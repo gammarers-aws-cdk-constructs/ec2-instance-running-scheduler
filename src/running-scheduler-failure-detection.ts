@@ -1,12 +1,10 @@
 import { type Alarm } from 'aws-cdk-lib/aws-cloudwatch';
 import { type IFunction } from 'aws-cdk-lib/aws-lambda';
-import { type ILogGroup } from 'aws-cdk-lib/aws-logs';
+import { FilterPattern, type ILogGroup } from 'aws-cdk-lib/aws-logs';
 import { type ITopic } from 'aws-cdk-lib/aws-sns';
 import { Construct } from 'constructs';
 import {
-  isLambdaFailureDetectionEnabled,
   LambdaFailureDetector,
-  type LambdaFailureDetection,
   type LogFailureFilter,
 } from 'lambda-failure-detector';
 import {
@@ -30,21 +28,21 @@ const DURABLE_EXECUTION_FAILURE_ID = 'DurableExecutionFailure';
  */
 const INSTANCE_STATUS_FAILURE_FILTER = Object.freeze({
   id: INSTANCE_STATUS_FAILURE_ID,
-  filterPattern: `?"${RESOURCE_WAIT_FAILED_LOG}" ?"${INSTANCE_ACTION_FAILED_LOG}"`,
+  filterPattern: FilterPattern.literal(`?"${RESOURCE_WAIT_FAILED_LOG}" ?"${INSTANCE_ACTION_FAILED_LOG}"`),
   metricNamespace: METRIC_NAMESPACE,
   metricName: 'InstanceStatusFailure',
 } as const);
 
 const NOTIFICATION_POST_FAILURE_FILTER = Object.freeze({
   id: NOTIFICATION_POST_FAILURE_ID,
-  filterPattern: `"${NOTIFICATION_POST_FAILED_LOG}"`,
+  filterPattern: FilterPattern.literal(`"${NOTIFICATION_POST_FAILED_LOG}"`),
   metricNamespace: METRIC_NAMESPACE,
   metricName: 'NotificationPostFailure',
 } as const);
 
 const DURABLE_EXECUTION_FAILURE_FILTER = Object.freeze({
   id: DURABLE_EXECUTION_FAILURE_ID,
-  filterPattern: `"${RUNNING_SCHEDULER_EXECUTION_FAILED_LOG}"`,
+  filterPattern: FilterPattern.literal(`"${RUNNING_SCHEDULER_EXECUTION_FAILED_LOG}"`),
   metricNamespace: METRIC_NAMESPACE,
   metricName: 'DurableExecutionFailure',
 } as const);
@@ -70,11 +68,15 @@ interface CreateRunningSchedulerFailureDetectionProps {
 /**
  * Opt-in failure detection for {@link EC2InstanceRunningScheduler}.
  *
- * Pass as `EC2InstanceRunningSchedulerProps.failureDetection`. Extends
- * {@link LambdaFailureDetection} (`enabled` / `alarmTopic`). Which log failures are
+ * Pass as `EC2InstanceRunningSchedulerProps.failureDetection`. Which log failures are
  * monitored is defined in this module and applied by {@link RunningSchedulerFailureDetection}.
  */
-export interface RunningSchedulerFailureDetectionProps extends LambdaFailureDetection {}
+export interface RunningSchedulerFailureDetectionProps {
+  /** When `true`, creates the failure detection alarms. */
+  readonly enabled?: boolean;
+  /** Existing SNS topic for alarm actions. When omitted, alarms have no SNS actions. */
+  readonly alarmTopic?: ITopic;
+}
 
 /**
  * Lambda and log group monitored by {@link RunningSchedulerFailureDetection}.
@@ -141,8 +143,8 @@ export class RunningSchedulerFailureDetection extends LambdaFailureDetector {
     super(scope, id, {
       lambdaFunction: props.runningScheduleFunction,
       logGroup: props.logGroup,
-      alarmTopic: props.alarmTopic,
-      logFilters: [...RUNNING_SCHEDULER_LOG_FILTERS],
+      topic: props.alarmTopic,
+      logFailureFilters: [...RUNNING_SCHEDULER_LOG_FILTERS],
     });
 
     this.instanceStatusFailureAlarm = requireLogFilterAlarm(this, INSTANCE_STATUS_FAILURE_ID);
@@ -164,7 +166,7 @@ export const createRunningSchedulerFailureDetection = (
   id: string,
   props: CreateRunningSchedulerFailureDetectionProps,
 ): RunningSchedulerFailureDetection | undefined => {
-  if (!props.failureDetection || !isLambdaFailureDetectionEnabled(props.failureDetection)) {
+  if (props.failureDetection?.enabled !== true) {
     return undefined;
   }
 

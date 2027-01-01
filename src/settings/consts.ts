@@ -78,7 +78,7 @@ export const PROCESS_RESOURCES_MAX_CONCURRENCY_ENV = 'PROCESS_RESOURCES_MAX_CONC
 /** Default describe/wait iterations per instance. */
 export const DEFAULT_MAX_LOOP_COUNT = 90;
 
-/** Default wall-clock seconds spent waiting for one instance to stabilize. */
+/** Default wait budget in seconds, converted to attempts with {@link DEFAULT_STATUS_CHANGE_WAIT_SECONDS}. */
 export const DEFAULT_MAX_ELAPSED_SECONDS = 1800;
 
 /** Default seconds between describe iterations after start/stop or while transitioning. */

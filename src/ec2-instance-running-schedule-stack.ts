@@ -39,6 +39,7 @@ export class EC2InstanceRunningScheduleStack extends Stack {
       durable: props.durable,
       logGroup: props.logGroup,
       failureDetection: props.failureDetection,
+      saturationDetection: props.saturationDetection,
     });
   }
 }

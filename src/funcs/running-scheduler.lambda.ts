@@ -242,13 +242,11 @@ const processOneResource = async (
     statusChangeWaitSeconds: waitLimits.statusChangeWaitSeconds,
   });
 
-  const startedAtMs = await ctx.step(`${stepPrefix}-wait-started-at`, async () => Date.now());
-
   let loopCount = 0;
   let currentState = '';
   do {
     const abortReason = await ctx.step(`${stepPrefix}-wait-limit-check-${loopCount}`, async () =>
-      getWaitAbortReason(loopCount, startedAtMs, Date.now(), waitLimits),
+      getWaitAbortReason(loopCount, waitLimits),
     );
     if (abortReason) {
       const message = formatResourceWaitFailure(abortReason, {

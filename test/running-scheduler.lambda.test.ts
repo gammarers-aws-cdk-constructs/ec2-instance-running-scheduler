@@ -220,7 +220,6 @@ describe('running scheduler slack checkpoint', () => {
       'process-target-resources',
       'map-item-0',
       'resource-0',
-      'resource-0-i-checkpoint123-wait-started-at',
       'resource-0-i-checkpoint123-wait-limit-check-0',
       'resource-0-i-checkpoint123-describe-0',
       'post-slack-child-messages',
@@ -486,18 +485,11 @@ describe('running scheduler instance processing', () => {
   it('fails the run after a wait elapsed limit', async () => {
     process.env[PROCESS_RESOURCE_MAX_ELAPSED_SECONDS_ENV] = '1';
     describeStates('pending');
-    let clock = 1_700_000_000_000;
-    const dateNow = jest.spyOn(Date, 'now').mockImplementation(() => {
-      clock += 1_500;
-      return clock;
-    });
-    try {
-      const execution = await runner.run({ payload: startEvent('Start') });
-      expect(execution.getStatus()).toBe(ExecutionStatus.FAILED);
-      expect(execution.getError().errorMessage).toContain('ResourceWaitFailed:MaxElapsedTimeExceeded');
-    } finally {
-      dateNow.mockRestore();
-    }
+
+    const execution = await runner.run({ payload: startEvent('Start') });
+
+    expect(execution.getStatus()).toBe(ExecutionStatus.FAILED);
+    expect(execution.getError().errorMessage).toContain('ResourceWaitFailed:MaxElapsedTimeExceeded');
   });
 
   it('keeps processing the other instance when one start call fails', async () => {
